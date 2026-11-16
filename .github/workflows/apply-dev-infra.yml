@@ -10,6 +10,7 @@ on:
       - scripts/deploy-fe.sh
       - scripts/deploy-be.sh
       - scripts/deploy-common.sh
+      - tests/mysql-root-secret.sh
       - scripts/apply-dev-infra.sh
       - .github/workflows/apply-dev-infra.yml
   workflow_dispatch:
@@ -31,6 +32,11 @@ jobs:
       EC2_INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
     steps:
       - uses: actions/checkout@v4
+      - name: Validate deployment scripts and secret failure handling
+        shell: bash
+        run: |
+          for script in scripts/*.sh; do bash -n "$script"; done
+          bash tests/mysql-root-secret.sh
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-region: ${{ env.AWS_REGION }}

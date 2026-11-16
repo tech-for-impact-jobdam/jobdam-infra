@@ -52,9 +52,15 @@ const result = await response.json();
 
 BE에는 향후 연결에 사용할 `DB_HOST=db`, `DB_PORT=3306`을 넣어 둔다. 아직 DB 연결 라이브러리·계정·앱용 DB가 없으므로 BE가 SQL을 실행하지는 않는다. 배포 검증은 BE에서 MySQL의 TCP 포트에 연결하고, MySQL 컨테이너 안에서는 관리자 인증 후 `SELECT 1`을 실행한다. 두 검사는 별개이며 BE의 DB 인증·쿼리 성공을 뜻하지 않는다.
 
-관리자 비밀번호는 첫 infra 적용 때 EC2에서 난수로 생성한다. `/opt/jobdam/secrets/mysql-root-password`에 보관하고 MySQL 컨테이너에만 읽기 전용 파일로 연결한다. 호스트의 `secrets` 디렉터리는 root만 접근하는 0700 권한이다. 파일은 MySQL 컨테이너의 비root 프로세스가 읽을 수 있도록 0444로 둔다. 비밀번호를 Git, 이미지, GitHub Secrets, SSM 명령 본문에 넣지 않는다.
+관리자 비밀번호의 원본은 시드니 리전 Parameter Store의 `/jobdam/dev/mysql/root-password`다. Standard 등급의 `SecureString`으로 저장하며 KMS 키 `alias/aws/ssm`을 사용한다. 최초 EC2에서 생성했던 64자리 값을 그대로 이전하므로 MySQL 계정 비밀번호는 변경하지 않는다.
 
-현재 비밀번호 보관은 EC2 파일 방식이다. Parameter Store는 아직 사용하지 않는다. 기존 DB 볼륨이 있는데 비밀번호 파일이 없으면 새 비밀번호를 생성하지 않고 배포를 중단한다. 초기화된 MySQL의 비밀번호는 파일을 바꾸는 것만으로 변경되지 않는다.
+infra·FE·BE 배포 스크립트는 EC2 IAM 역할로 Parameter Store를 조회한다. EC2의 기존 `AmazonSSMManagedInstanceCore` 정책에 `GetParameter` 권한이 포함돼 있다. 별도의 AWS 키를 컨테이너에 넣지 않는다. 최초 이전 때만 지정한 Parameter에 `PutParameter`하는 임시 정책을 추가하고, 이전 검증 후 제거한다. 임시 정책 예시는 `aws/ec2-mysql-root-migration-policy.json`이며 자동 배포에서 적용하지 않는다.
+
+읽어온 값은 `/opt/jobdam/secrets/mysql-root-password`라는 실행용 사본으로 MySQL에만 읽기 전용 연결한다. 호스트 디렉터리는 root만 접근하는 0700, 파일은 MySQL 컨테이너의 비root 프로세스가 읽을 수 있는 0444 권한이다. Parameter가 없거나 복호화할 수 없거나 형식이 다르면 배포를 중단한다. 임의의 새 비밀번호를 생성하지 않는다.
+
+사본이 이미 있으면 Parameter 값과 같은지 확인하고 파일을 교체하지 않아 기존 컨테이너의 파일 마운트를 유지한다. DB가 실행 중이면 저장된 값으로 로컬 소켓 인증까지 검사한다. 사본이 없으면 Parameter Store에서 복구한다. 비밀값은 Git, 이미지, GitHub Secrets, SSM 명령 본문이나 로그에 포함하지 않는다.
+
+Parameter와 기존 사본의 값이 다르면 덮어쓰지 않고 중단한다. 이 절차는 비밀번호 자동 교체 기능이 아니다. 비밀번호를 교체하려면 MySQL 계정 변경, Parameter 값, 실행용 사본을 별도로 맞춰야 한다. DB 데이터 볼륨의 백업은 비밀번호 보관과 별개다.
 
 앱 기능을 구현할 때는 필요한 DB에만 권한이 있는 앱 계정을 따로 만든다. 관리자 비밀번호는 BE에 전달하지 않는다.
 
@@ -84,8 +90,9 @@ infra 적용은 기존 파일을 백업하고 새 설정을 검증한 뒤 서비
 
 1. BE Actions를 `deploy=false`로 실행해서 커밋 태그 이미지를 ECR에 올린다.
 2. EC2의 `.images.env`에 실행 중인 FE 이미지와 첫 BE 이미지 주소를 기록한다. 비밀값은 포함하지 않는다.
-3. infra 변경을 main에 반영한다. 자동 실행이 비밀번호·DB 볼륨·BE를 준비하고 내부 연결을 검증한다.
-4. BE Actions를 기본 `deploy=true`로 실행해 단독 BE 배포 경로도 확인한다.
+3. Parameter Store의 root `SecureString`을 먼저 준비한다. 기존 EC2 파일에서 이전할 때는 임시 권한으로 `scripts/migrate-mysql-root-parameter.sh`를 실행한다. 기존 Parameter가 다른 값이면 덮어쓰지 않는다. 이전 후 임시 쓰기 권한을 제거한다.
+4. infra 변경을 main에 반영한다. 자동 실행이 Parameter를 읽고 DB 볼륨·BE를 준비해 내부 연결을 검증한다.
+5. BE Actions를 기본 `deploy=true`로 실행해 단독 BE 배포 경로도 확인한다.
 
 ## 로컬 개발과 후속 작업
 
@@ -100,3 +107,4 @@ infra 적용은 기존 파일을 백업하고 새 설정을 검증한 뒤 서비
 - [MySQL 공식 Docker 이미지](https://hub.docker.com/_/mysql)
 - [Docker Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/)
 - [Docker Compose 네트워크](https://docs.docker.com/compose/how-tos/networking/)
+- [Parameter Store SecureString](https://docs.aws.amazon.com/systems-manager/latest/userguide/secure-string-parameter-kms-encryption.html)
