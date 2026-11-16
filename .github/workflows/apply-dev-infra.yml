@@ -1,14 +1,6 @@
 name: Apply dev infrastructure
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - compose.dev.yaml
-      - nginx/default.conf
-      - scripts/deploy-fe.sh
-      - scripts/apply-dev-infra.sh
-      - .github/workflows/apply-dev-infra.yml
   workflow_dispatch:
 
 permissions:

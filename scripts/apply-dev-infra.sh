@@ -41,7 +41,9 @@ apply() {
 }
 
 bash -n "$staged/scripts/deploy-fe.sh"
-docker compose -f "$staged/compose.dev.yaml" config --quiet
+staged_compose=(docker compose -p jobdam-dev -f "$staged/compose.dev.yaml")
+"${staged_compose[@]}" config --quiet
+"${staged_compose[@]}" run --rm --no-deps --pull never -T nginx nginx -t
 
 copy_files() {
     local source=$1 file
