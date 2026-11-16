@@ -2,6 +2,50 @@
 # Source after changing to /opt/jobdam and acquiring .deploy-fe.lock.
 compose=(docker compose -p jobdam-dev -f compose.dev.yaml)
 
+sync_mysql_root_secret() (
+    # Subshell keeps tracing disabled and temporary files isolated from callers.
+    set +x
+    set -euo pipefail
+    umask 077
+    install -d -m 700 secrets || exit 1
+    local pending container
+    pending=$(mktemp secrets/.mysql-root-password.XXXXXX) || exit 1
+    trap 'rm -f -- "$pending"' EXIT
+    if ! aws ssm get-parameter --region ap-southeast-2 \
+        --name /jobdam/dev/mysql/root-password --with-decryption \
+        --query "Parameter.Type == 'SecureString' && Parameter.Value || ''" \
+        --output text > "$pending"; then
+        echo "Cannot retrieve MySQL root SecureString; deployment stopped." >&2
+        exit 1
+    fi
+    if [[ "$(wc -c < "$pending")" -ne 65 ]] || ! LC_ALL=C grep -Eq '^[0-9a-f]{64}$' "$pending"; then
+        echo "Invalid MySQL root SecureString; deployment stopped." >&2
+        exit 1
+    fi
+    if [[ -e secrets/mysql-root-password ]] && ! cmp -s "$pending" secrets/mysql-root-password; then
+        echo "Parameter Store and local MySQL root secret differ. Explicit password rotation is required." >&2
+        exit 1
+    fi
+    container=$(docker ps -q --filter label=com.docker.compose.project=jobdam-dev \
+        --filter label=com.docker.compose.service=db) || exit 1
+    if [[ -n "$container" ]]; then
+        # Password travels over stdin, never argv or a printed environment value.
+        if ! docker exec -i "$container" sh -c \
+            'IFS= read -r MYSQL_PWD; export MYSQL_PWD; exec mysql --protocol=SOCKET -u root --connect-timeout=3 -Nse "SELECT 1"' \
+            < "$pending" > /dev/null; then
+            echo "MySQL rejected the stored root credential; deployment stopped." >&2
+            exit 1
+        fi
+    fi
+    if [[ ! -e secrets/mysql-root-password ]]; then
+        chmod 444 "$pending" || exit 1
+        mv "$pending" secrets/mysql-root-password || exit 1
+    fi
+    # Keep the inode when the file already exists: running bind mounts use it.
+    chmod 444 secrets/mysql-root-password || exit 1
+    echo "MySQL root credential loaded from Parameter Store and verified."
+)
+
 validate_image() {
     local service=$1 image=$2
     [[ "$image" =~ ^578631215504\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com/jobdam-${service}:[0-9a-f]{40}$ ]]

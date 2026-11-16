@@ -5,6 +5,7 @@ exec 9>.deploy-fe.lock
 flock -w 60 9
 source scripts/deploy-common.sh
 load_images
+sync_mysql_root_secret
 previous=$BE_IMAGE
 export BE_IMAGE="${1:?Pass the ECR backend image address}"
 validate_image be "$BE_IMAGE" || { echo "Invalid backend image address" >&2; exit 1; }

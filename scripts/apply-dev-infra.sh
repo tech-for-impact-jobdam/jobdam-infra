@@ -7,18 +7,7 @@ flock -w 60 9
 source "$staged/scripts/deploy-common.sh"
 load_images
 
-# Generate once on EC2; never print or transfer the password.
-install -d -m 700 secrets
-if [[ ! -s secrets/mysql-root-password ]]; then
-    if docker volume inspect jobdam-dev-mysql-data >/dev/null 2>&1; then
-        echo "DB volume exists but its password file is missing; restore the secret." >&2
-        exit 1
-    fi
-    (umask 077; openssl rand -hex 32 > secrets/mysql-root-password)
-fi
-# The MySQL process runs as a non-root container user. Only root can traverse
-# the host's 0700 secrets directory; the file is mounted read-only in db only.
-chmod 444 secrets/mysql-root-password
+sync_mysql_root_secret
 
 files=(compose.dev.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-common.sh)
 backup=$(mktemp -d)
