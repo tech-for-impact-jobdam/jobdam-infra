@@ -1,0 +1,102 @@
+# Dev FE·BE·MySQL 실행과 내부 통신
+
+## 이번 구성의 범위
+
+공용 Dev EC2에서 Nginx, Next.js, NestJS, MySQL을 Docker Compose로 실행한다. BE는 `GET /api/health`에 `{"status":"ok","service":"jobdam-be"}`를 반환한다. 이 API는 DB 상태를 조회하지 않는다.
+
+MySQL은 8.0.46, 기본 저장 엔진 InnoDB, 기본 문자셋 utf8mb4, 정렬 규칙 utf8mb4_unicode_ci를 사용한다. MySQL 시스템 DB만 초기화한다. 앱용 DB, 테이블, ORM, 마이그레이션, 앱용 DB 계정은 아직 만들지 않는다.
+
+## 요청 흐름
+
+```mermaid
+flowchart LR
+    Browser[브라우저] -->|HTTP 80| Nginx
+    subgraph EC2[Dev EC2]
+        Nginx -->|frontend:3000| FE[Next.js]
+        FE -->|backend:4000/api/health| BE[NestJS]
+        BE -.->|db:3306 · 현재는 연결 검증만| DB[MySQL]
+        DB --> Volume[영구 데이터 볼륨]
+    end
+```
+
+`app` 네트워크에는 Nginx·FE·BE가 연결된다. `database` 네트워크에는 BE·MySQL만 연결하고 외부로 라우팅하지 않는다. FE와 Nginx는 DB 네트워크에 참여하지 않는다. BE는 두 네트워크에 연결된다.
+
+| 호출 | 주소 | 현재 상태 |
+|---|---|---|
+| 브라우저 → FE | EC2 공개 IP의 HTTP 80번 | Nginx가 FE로 전달 |
+| FE 서버 → BE | `http://backend:4000/api/health` | 배포 검증에서 FE 컨테이너 안의 Node.js로 호출 |
+| BE → MySQL | `db:3306` | TCP 연결 검증. 앱 계정 인증·쿼리는 후속 작업 |
+| BE → DB 데이터 조회·저장 | 이후 DB 드라이버/ORM으로 구현 | 아직 없음 |
+
+`backend`, `db`는 Docker 내부 DNS 이름이다. 브라우저나 개발자 PC에서는 해석되지 않는다. 컨테이너 안의 `localhost`는 그 컨테이너 자신이므로 다른 서비스를 부를 때 사용하지 않는다.
+
+BE·DB에는 호스트 포트를 연결하지 않는다. Nginx의 공개 BE 경로도 이번에는 추가하지 않는다. HTTPS·도메인·개발용 API 키 검사는 후속 작업이다. 기존 FE 화면에는 더미 API 호출 기능을 추가하지 않았다.
+
+## FE에서 BE 호출
+
+Compose가 FE에 `BE_BASE_URL=http://backend:4000/api`를 주입한다. 향후 FE 서버 코드에서는 다음처럼 사용할 수 있다.
+
+```ts
+// Server Component 또는 서버 전용 함수에서만 실행하는 예시
+const response = await fetch(`${process.env.BE_BASE_URL}/health`, {
+  cache: 'no-store',
+  signal: AbortSignal.timeout(5000),
+});
+if (!response.ok) throw new Error('BE 요청 실패');
+const result = await response.json();
+```
+
+이 환경변수에는 `NEXT_PUBLIC_` 접두사를 붙이지 않는다. 서버에서 BE를 호출하므로 이 구간에 브라우저 CORS 설정은 필요하지 않다. 사용자 인증 기능이 생기면 토큰·권한 처리는 별도로 구현한다.
+
+## DB 연결과 비밀번호
+
+BE에는 향후 연결에 사용할 `DB_HOST=db`, `DB_PORT=3306`을 넣어 둔다. 아직 DB 연결 라이브러리·계정·앱용 DB가 없으므로 BE가 SQL을 실행하지는 않는다. 배포 검증은 BE에서 MySQL의 TCP 포트에 연결하고, MySQL 컨테이너 안에서는 관리자 인증 후 `SELECT 1`을 실행한다. 두 검사는 별개이며 BE의 DB 인증·쿼리 성공을 뜻하지 않는다.
+
+관리자 비밀번호는 첫 infra 적용 때 EC2에서 난수로 생성한다. `/opt/jobdam/secrets/mysql-root-password`에 보관하고 MySQL 컨테이너에만 읽기 전용 파일로 연결한다. 호스트의 `secrets` 디렉터리는 root만 접근하는 0700 권한이다. 파일은 MySQL 컨테이너의 비root 프로세스가 읽을 수 있도록 0444로 둔다. 비밀번호를 Git, 이미지, GitHub Secrets, SSM 명령 본문에 넣지 않는다.
+
+현재 비밀번호 보관은 EC2 파일 방식이다. Parameter Store는 아직 사용하지 않는다. 기존 DB 볼륨이 있는데 비밀번호 파일이 없으면 새 비밀번호를 생성하지 않고 배포를 중단한다. 초기화된 MySQL의 비밀번호는 파일을 바꾸는 것만으로 변경되지 않는다.
+
+앱 기능을 구현할 때는 필요한 DB에만 권한이 있는 앱 계정을 따로 만든다. 관리자 비밀번호는 BE에 전달하지 않는다.
+
+## 데이터 보존
+
+`jobdam-dev-mysql-data` 볼륨을 MySQL의 `/var/lib/mysql`에 연결한다. 컨테이너나 BE 이미지를 교체해도 볼륨은 유지한다. 일반 배포에서 `down -v`나 볼륨 삭제를 실행하지 않는다.
+
+볼륨 보존은 백업이 아니다. EC2 디스크 장애에 대비한 백업·복원 절차는 후속 작업이다. 아직 앱 데이터는 없다.
+
+## 배포 역할
+
+| 레포 | 변경하는 내용 | 실행 조건 |
+|---|---|---|
+| jobdam-fe | FE 이미지 | 기존 수동 Actions |
+| jobdam-be | BE 이미지·더미 API | `Deploy BE to dev` 수동 Actions |
+| jobdam-infra | Compose·Nginx·배포 스크립트 | 대상 파일을 main에 반영하거나 수동 실행 |
+
+BE Actions는 테스트·빌드, 실행 이미지의 HTTP 검사, ECR 업로드를 수행한 뒤 SSM으로 `deploy-be.sh`를 호출한다. `deploy=false`는 최초 infra 구성에 필요한 이미지 업로드만 수행할 때 사용한다.
+
+배포용 IAM 사용자 `jobdam-github-actions`에는 기존 FE·SSM 권한에 더해 `jobdam-be` ECR 저장소 업로드·태그 조회 권한을 부여한다. 추가 정책은 `aws/github-actions-be-ecr-policy.json`에 기록한다. 이 JSON은 문서화된 정책이며 infra Actions가 IAM에 자동 적용하지 않는다.
+
+EC2의 `/opt/jobdam/.images.env`에는 마지막으로 성공한 FE·BE 이미지 주소를 보관한다. 적용 직전 실행 중인 컨테이너도 확인해서 다른 앱의 버전을 유지한다. FE 배포는 FE만, BE 배포는 BE만 갱신한다. 앱 갱신 실패 시 이전 이미지로 복원을 시도하고 실패로 보고한다. 모든 배포 스크립트는 같은 파일 잠금으로 동시 실행을 방지한다.
+
+infra 적용은 기존 파일을 백업하고 새 설정을 검증한 뒤 서비스를 갱신한다. 실패 시 이전 파일 복원을 시도한다. DB 데이터·관리자 비밀번호는 삭제하지 않는다. 첫 구성에서 실패하면 새 BE·DB 컨테이너가 남을 수 있으므로 상태를 확인한다. 설정 복원은 DB 데이터나 스키마 복원이 아니다.
+
+## 최초 배포 순서
+
+1. BE Actions를 `deploy=false`로 실행해서 커밋 태그 이미지를 ECR에 올린다.
+2. EC2의 `.images.env`에 실행 중인 FE 이미지와 첫 BE 이미지 주소를 기록한다. 비밀값은 포함하지 않는다.
+3. infra 변경을 main에 반영한다. 자동 실행이 비밀번호·DB 볼륨·BE를 준비하고 내부 연결을 검증한다.
+4. BE Actions를 기본 `deploy=true`로 실행해 단독 BE 배포 경로도 확인한다.
+
+## 로컬 개발과 후속 작업
+
+로컬 BE는 개발자 PC의 MySQL을 사용한다. 직접 설치하거나 BE 레포에 로컬 DB용 Compose를 추가할 수 있다. 로컬 BE가 PC에서 실행되면 DB 주소는 `127.0.0.1:<로컬 포트>`다. Dev의 `db:3306`을 로컬에서 그대로 사용하지 않는다.
+
+현재 공용 Dev BE·DB의 외부 포트는 열려 있지 않다. 로컬 FE에서 공용 Dev BE에 접근하는 HTTPS·API 키 경로는 이후 구현한다.
+
+다음 DB 작업은 ORM 선택, 앱용 DB·계정 생성, 마이그레이션, 실제 쿼리 검증이다. AI, 도메인·HTTPS, 외부 API 키 검사도 이번 구성에는 포함되지 않는다.
+
+## 참고
+
+- [MySQL 공식 Docker 이미지](https://hub.docker.com/_/mysql)
+- [Docker Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/)
+- [Docker Compose 네트워크](https://docs.docker.com/compose/how-tos/networking/)
