@@ -25,7 +25,7 @@ flowchart LR
 |---|---|---|
 | 브라우저 → FE | EC2 공개 IP의 HTTP 80번 | Nginx가 FE로 전달 |
 | FE 서버 → BE | `http://backend:4000/api/health` | 배포 검증에서 FE 컨테이너 안의 Node.js로 호출 |
-| BE → MySQL | `db:3306` | TCP 연결과 MySQL 프로토콜 응답 검증 |
+| BE → MySQL | `db:3306` | TCP 연결 검증. 앱 계정 인증·쿼리는 후속 작업 |
 | BE → DB 데이터 조회·저장 | 이후 DB 드라이버/ORM으로 구현 | 아직 없음 |
 
 `backend`, `db`는 Docker 내부 DNS 이름이다. 브라우저나 개발자 PC에서는 해석되지 않는다. 컨테이너 안의 `localhost`는 그 컨테이너 자신이므로 다른 서비스를 부를 때 사용하지 않는다.
@@ -50,7 +50,7 @@ const result = await response.json();
 
 ## DB 연결과 비밀번호
 
-BE에는 향후 연결에 사용할 `DB_HOST=db`, `DB_PORT=3306`을 넣어 둔다. 아직 DB 연결 라이브러리·계정·앱용 DB가 없으므로 BE가 SQL을 실행하지는 않는다. 배포 검증은 BE에서 MySQL의 초기 프로토콜 응답을 확인하고, MySQL 컨테이너 안에서는 관리자 인증 후 `SELECT 1`을 실행한다.
+BE에는 향후 연결에 사용할 `DB_HOST=db`, `DB_PORT=3306`을 넣어 둔다. 아직 DB 연결 라이브러리·계정·앱용 DB가 없으므로 BE가 SQL을 실행하지는 않는다. 배포 검증은 BE에서 MySQL의 TCP 포트에 연결하고, MySQL 컨테이너 안에서는 관리자 인증 후 `SELECT 1`을 실행한다. 두 검사는 별개이며 BE의 DB 인증·쿼리 성공을 뜻하지 않는다.
 
 관리자 비밀번호는 첫 infra 적용 때 EC2에서 난수로 생성한다. `/opt/jobdam/secrets/mysql-root-password`에 보관하고 MySQL 컨테이너에만 읽기 전용 파일로 연결한다. 호스트의 `secrets` 디렉터리는 root만 접근하는 0700 권한이다. 파일은 MySQL 컨테이너의 비root 프로세스가 읽을 수 있도록 0444로 둔다. 비밀번호를 Git, 이미지, GitHub Secrets, SSM 명령 본문에 넣지 않는다.
 
@@ -73,6 +73,8 @@ BE에는 향후 연결에 사용할 `DB_HOST=db`, `DB_PORT=3306`을 넣어 둔�
 | jobdam-infra | Compose·Nginx·배포 스크립트 | 대상 파일을 main에 반영하거나 수동 실행 |
 
 BE Actions는 테스트·빌드, 실행 이미지의 HTTP 검사, ECR 업로드를 수행한 뒤 SSM으로 `deploy-be.sh`를 호출한다. `deploy=false`는 최초 infra 구성에 필요한 이미지 업로드만 수행할 때 사용한다.
+
+배포용 IAM 사용자 `jobdam-github-actions`에는 기존 FE·SSM 권한에 더해 `jobdam-be` ECR 저장소 업로드·태그 조회 권한을 부여한다. 추가 정책은 `aws/github-actions-be-ecr-policy.json`에 기록한다. 이 JSON은 문서화된 정책이며 infra Actions가 IAM에 자동 적용하지 않는다.
 
 EC2의 `/opt/jobdam/.images.env`에는 마지막으로 성공한 FE·BE 이미지 주소를 보관한다. 적용 직전 실행 중인 컨테이너도 확인해서 다른 앱의 버전을 유지한다. FE 배포는 FE만, BE 배포는 BE만 갱신한다. 앱 갱신 실패 시 이전 이미지로 복원을 시도하고 실패로 보고한다. 모든 배포 스크립트는 같은 파일 잠금으로 동시 실행을 방지한다.
 

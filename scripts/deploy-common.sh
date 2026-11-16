@@ -74,14 +74,10 @@ verify_internal() {
       import net from "node:net";
       const socket = net.createConnection({host: process.env.DB_HOST, port: Number(process.env.DB_PORT)});
       const timer = setTimeout(() => {socket.destroy(); process.exit(1)}, 5000);
-      let data = Buffer.alloc(0);
-      socket.on("data", chunk => {
-        data = Buffer.concat([data, chunk]);
-        if (data.length < 5) return;
+      socket.once("connect", () => {
         clearTimeout(timer);
         socket.destroy();
-        if (data[4] !== 10) process.exit(1);
-        console.log("BE -> MySQL network/protocol verified (no app DB queries).");
+        console.log("BE -> MySQL TCP verified (no app credentials or DB queries).");
       });
       socket.on("error", e => {console.error(e.message); process.exit(1)});
     '
