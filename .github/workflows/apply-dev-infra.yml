@@ -8,6 +8,8 @@ on:
       - compose.dev.yaml
       - nginx/default.conf
       - scripts/deploy-fe.sh
+      - scripts/deploy-be.sh
+      - scripts/deploy-common.sh
       - scripts/apply-dev-infra.sh
       - .github/workflows/apply-dev-infra.yml
   workflow_dispatch:
@@ -47,6 +49,8 @@ jobs:
               "compose.dev.yaml",
               "nginx/default.conf",
               "scripts/deploy-fe.sh",
+              "scripts/deploy-be.sh",
+              "scripts/deploy-common.sh",
               "scripts/apply-dev-infra.sh",
           )
           commands = [
