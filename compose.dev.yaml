@@ -39,7 +39,7 @@ services:
       - mysql_data:/var/lib/mysql
     networks: [database]
     healthcheck:
-      test: ["CMD-SHELL", 'MYSQL_PWD="$$(cat /run/secrets/mysql_root_password)" mysql --protocol=TCP -h 127.0.0.1 -u root --connect-timeout=3 -Nse "SELECT 1" | grep -qx 1']
+      test: ["CMD-SHELL", 'MYSQL_PWD="$$(cat /run/secrets/mysql_root_password)" mysql --protocol=SOCKET -u root --connect-timeout=3 -Nse "SELECT 1 WHERE @@global.skip_networking = 0" | grep -qx 1']
       interval: 10s
       timeout: 5s
       start_period: 60s
