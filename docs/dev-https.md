@@ -11,7 +11,7 @@
 | `https://jobdam-api-dev.duckdns.org/api/health` | 정상 `X-Dev-Api-Key`가 있으면 BE 응답 200 |
 | API 경로의 키 없음·오답 | 401 |
 | API 도메인의 HTTP | 403. 키가 있는 요청은 처음부터 HTTPS 사용 |
-| API 도메인의 `/ai/`, `/docs`, `/` 등 | 404. AI는 아직 미배포 |
+| API 도메인의 `/recommendation/`, `/docs`, `/` 등 | 404. recommendation은 아직 미배포 |
 | 등록되지 않은 Host·IP 직접 접근 | HTTP 연결 종료, 알 수 없는 TLS SNI의 핸드셰이크 거부 |
 | 두 도메인의 `/.well-known/acme-challenge/` HTTP 경로 | 인증기관의 도메인 검증 파일만 제공 |
 
