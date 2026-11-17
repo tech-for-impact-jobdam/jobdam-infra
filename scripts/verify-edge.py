@@ -34,7 +34,7 @@ def verify():
         assert request(API, "/api/health", headers)[0] == 401, "Invalid/missing key denied"
     status, body, _ = request(API, "/api/health", {"X-Dev-Api-Key": key})
     assert status == 200 and json.loads(body) == {"status": "ok", "service": "jobdam-be"}, "Valid API key"
-    for path in ("/", "/ai/health", "/api", "/docs"):
+    for path in ("/", "/recommendation/health", "/api", "/docs"):
         assert request(API, path, {"X-Dev-Api-Key": key})[0] == 404, f"Unknown API route: {path}"
     assert request(FE, "/api/health")[0] == 404, "FE cannot proxy BE without a key"
     try:
