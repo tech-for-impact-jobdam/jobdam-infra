@@ -11,6 +11,7 @@ on:
       - scripts/deploy-be.sh
       - scripts/deploy-common.sh
       - tests/mysql-root-secret.sh
+      - tests/frontend-runtime-env.sh
       - tests/test_api_secret.py
       - scripts/render-api-secret.py
       - scripts/verify-edge.py
@@ -44,6 +45,7 @@ jobs:
         run: |
           for script in scripts/*.sh; do bash -n "$script"; done
           bash tests/mysql-root-secret.sh
+          bash tests/frontend-runtime-env.sh
           python3 -m unittest discover -s tests -p 'test_*.py'
       - uses: aws-actions/configure-aws-credentials@v4
         with:

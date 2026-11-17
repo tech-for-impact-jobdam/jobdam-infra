@@ -1,4 +1,5 @@
 .images.env
+.frontend.env
 secrets/
 letsencrypt/
 acme/
