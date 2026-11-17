@@ -1,0 +1,12 @@
+[Unit]
+Description=Renew Jobdam Dev TLS certificate and reload nginx
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/jobdam
+ExecStart=/bin/bash /opt/jobdam/scripts/renew-dev-tls.sh
+TimeoutStartSec=600
+UMask=0077

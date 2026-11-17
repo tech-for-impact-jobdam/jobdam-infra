@@ -8,8 +8,14 @@ source "$staged/scripts/deploy-common.sh"
 load_images
 
 sync_mysql_root_secret
+python3 "$staged/scripts/render-api-secret.py"
+test -s letsencrypt/live/jobdam-dev/fullchain.pem
+test -s letsencrypt/live/jobdam-dev/privkey.pem
 
-files=(compose.dev.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-common.sh)
+files=(compose.dev.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-common.sh
+    scripts/render-api-secret.py scripts/verify-edge.py scripts/tls-common.sh scripts/renew-dev-tls.sh
+    systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer)
+mkdir -p systemd
 backup=$(mktemp -d)
 cleanup() {
     rm -rf -- "$backup"
@@ -35,7 +41,11 @@ apply() {
     "${compose[@]}" up -d --pull never --wait --wait-timeout 240 db backend frontend nginx &&
         "${compose[@]}" exec -T nginx nginx -t &&
         "${compose[@]}" exec -T nginx nginx -s reload &&
-        verify_frontend && verify_internal
+        verify_frontend && verify_internal &&
+        python3 scripts/verify-edge.py &&
+        install -m 644 systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer /etc/systemd/system/ &&
+        systemctl daemon-reload &&
+        systemctl enable --now jobdam-tls-renew.timer
 }
 
 if copy_files && apply; then
@@ -46,6 +56,17 @@ else
     for file in "${files[@]}"; do
         if [[ -f "$backup/$file" ]]; then cp "$backup/$file" "$file"; else rm -f -- "$file"; fi
     done
+    # The previous release may still verify HTTP rather than HTTPS.
+    source scripts/deploy-common.sh
+    if [[ -f systemd/jobdam-tls-renew.service && -f systemd/jobdam-tls-renew.timer ]]; then
+        install -m 644 systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer /etc/systemd/system/
+        systemctl daemon-reload
+        systemctl enable --now jobdam-tls-renew.timer
+    else
+        systemctl disable --now jobdam-tls-renew.timer 2>/dev/null || true
+        rm -f /etc/systemd/system/jobdam-tls-renew.service /etc/systemd/system/jobdam-tls-renew.timer
+        systemctl daemon-reload
+    fi
     # Initial rollback may restore the old FE/nginx-only configuration.
     mapfile -t services < <("${compose[@]}" config --services)
     if ! { "${compose[@]}" up -d --pull never --wait --wait-timeout 180 "${services[@]}" &&

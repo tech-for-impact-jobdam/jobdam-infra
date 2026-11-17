@@ -97,7 +97,8 @@ ecr_login() {
 verify_frontend() {
     local attempt
     for attempt in {1..30}; do
-        if [[ "$(curl --silent --max-time 3 --output /dev/null --write-out '%{http_code}' http://127.0.0.1/)" == 200 ]]; then
+        if [[ "$(curl --silent --max-time 3 --resolve jobdam-dev.duckdns.org:443:127.0.0.1 \
+            --output /dev/null --write-out '%{http_code}' https://jobdam-dev.duckdns.org/)" == 200 ]]; then
             return 0
         fi
         sleep 2
