@@ -1,8 +1,8 @@
-# Dev FE·BE·MySQL 실행과 내부 통신
+# Dev FE·BE·recommendation·MySQL 실행과 내부 통신
 
 ## 이번 구성의 범위
 
-공용 Dev EC2에서 Nginx, Next.js, NestJS, MySQL을 Docker Compose로 실행한다. BE는 `GET /api/health`에 `{"status":"ok","service":"jobdam-be"}`를 반환한다. 이 API는 DB 상태를 조회하지 않는다.
+공용 Dev EC2에서 Nginx, Next.js, NestJS, FastAPI recommendation, MySQL을 Docker Compose로 실행한다. BE는 `GET /api/health`에 `{"status":"ok","service":"jobdam-be"}`를 반환한다. 이 API는 DB 상태를 조회하지 않는다. recommendation은 `GET /health`만 제공하고 BE의 `GET /api/health/recommendation`으로 BE→recommendation 통신을 확인한다.
 
 MySQL은 8.0.46, 기본 저장 엔진 InnoDB, 기본 문자셋 utf8mb4, 정렬 규칙 utf8mb4_unicode_ci를 사용한다. MySQL 시스템 DB만 초기화한다. 앱용 DB, 테이블, ORM, 마이그레이션, 앱용 DB 계정은 아직 만들지 않는다.
 
@@ -14,12 +14,14 @@ flowchart LR
     subgraph EC2[Dev EC2]
         Nginx -->|frontend:3000| FE[Next.js]
         FE -->|backend:4000/api/health| BE[NestJS]
+        BE -->|recommendation:8000/health| Recommendation[FastAPI recommendation]
+        Nginx -->|API 키 검사 후 /recommendation/ 접두사 제거| Recommendation
         BE -.->|db:3306 · 현재는 연결 검증만| DB[MySQL]
         DB --> Volume[영구 데이터 볼륨]
     end
 ```
 
-`app` 네트워크에는 Nginx·FE·BE가 연결된다. `database` 네트워크에는 BE·MySQL만 연결하고 외부로 라우팅하지 않는다. FE와 Nginx는 DB 네트워크에 참여하지 않는다. BE는 두 네트워크에 연결된다.
+`app` 네트워크에는 Nginx·FE·BE가 연결된다. `recommendation` 네트워크에는 Nginx·BE·recommendation이 연결된다. `database` 네트워크에는 BE·MySQL만 연결하고 외부로 라우팅하지 않는다. FE와 Nginx는 DB 네트워크에 참여하지 않으며 recommendation도 DB에 직접 연결하지 않는다.
 
 | 호출 | 주소 | 현재 상태 |
 |---|---|---|
@@ -27,11 +29,13 @@ flowchart LR
 | 로컬 서버 → 공용 Dev BE | `https://jobdam-api-dev.duckdns.org/api/health` | `X-Dev-Api-Key` 필요 |
 | FE 서버 → BE | `http://backend:4000/api/health` | 배포 검증에서 FE 컨테이너 안의 Node.js로 호출 |
 | BE → MySQL | `db:3306` | TCP 연결 검증. 앱 계정 인증·쿼리는 후속 작업 |
+| 로컬 BE → Dev recommendation | `https://jobdam-api-dev.duckdns.org/recommendation/health` | `X-Dev-Api-Key` 필요 |
+| Dev BE → recommendation | `http://recommendation:8000/health` | 내부 통신, 키 없음 |
 | BE → DB 데이터 조회·저장 | 이후 DB 드라이버/ORM으로 구현 | 아직 없음 |
 
 `backend`, `db`는 Docker 내부 DNS 이름이다. 브라우저나 개발자 PC에서는 해석되지 않는다. 컨테이너 안의 `localhost`는 그 컨테이너 자신이므로 다른 서비스를 부를 때 사용하지 않는다.
 
-BE·DB에는 호스트 포트를 연결하지 않는다. Nginx만 80·443을 공개하고, API 도메인의 `/api/` 요청은 개발용 키를 확인한 뒤 BE로 전달한다. 키가 없거나 틀리면 401, API의 HTTP 요청은 403, 미구현 recommendation 경로와 나머지 API 도메인 경로는 404다. IP 직접 접근과 알 수 없는 호스트는 거부한다. 기존 FE 화면에는 더미 API 호출 기능을 추가하지 않았다. 인증서·키 관리와 검증은 [HTTPS 운영 안내](dev-https.md)를 따른다.
+BE·recommendation·DB에는 호스트 포트를 연결하지 않는다. Nginx만 80·443을 공개하고, API 도메인의 `/api/`와 `/recommendation/` 요청은 개발용 키를 확인한 뒤 해당 서비스로 전달한다. 키가 없거나 틀리면 401, API의 HTTP 요청은 403이며 나머지 API 도메인 경로는 404다. IP 직접 접근과 알 수 없는 호스트는 거부한다. 인증서·키 관리와 검증은 [HTTPS 운영 안내](dev-https.md)를 따른다.
 
 ## FE에서 BE 호출
 
@@ -75,15 +79,16 @@ Parameter와 기존 사본의 값이 다르면 덮어쓰지 않고 중단한다.
 |---|---|---|
 | jobdam-fe | FE 이미지 | 기존 수동 Actions |
 | jobdam-be | BE 이미지·더미 API | `Deploy BE to dev` 수동 Actions |
+| jobdam-recommendation | FastAPI 이미지·health API | `Deploy recommendation to dev` 수동 Actions |
 | jobdam-infra | Compose·Nginx·배포 스크립트 | 대상 파일을 main에 반영하거나 수동 실행 |
 
 BE Actions는 테스트·빌드, 실행 이미지의 HTTP 검사, ECR 업로드를 수행한 뒤 SSM으로 `deploy-be.sh`를 호출한다. `deploy=false`는 최초 infra 구성에 필요한 이미지 업로드만 수행할 때 사용한다.
 
 배포용 IAM 사용자 `jobdam-github-actions`에는 기존 FE·SSM 권한에 더해 `jobdam-be` ECR 저장소 업로드·태그 조회 권한을 부여한다. 추가 정책은 `aws/github-actions-be-ecr-policy.json`에 기록한다. 이 JSON은 문서화된 정책이며 infra Actions가 IAM에 자동 적용하지 않는다.
 
-EC2의 `/opt/jobdam/.images.env`에는 마지막으로 성공한 FE·BE 이미지 주소를, `.frontend.env`에는 FE의 `BE_BASE_URL`을 보관한다. 처음 전환할 때 `.frontend.env`가 없으면 실행 중인 FE에서 기존 값을 읽어 보존한다. 초기 서버에서는 `.frontend.env`에 값이 먼저 필요하다. 이 파일을 셸 코드로 실행하지 않고 허용한 변수만 읽는다.
+EC2의 `/opt/jobdam/.images.env`에는 마지막으로 성공한 FE·BE·recommendation 이미지 주소를, `.frontend.env`에는 FE의 `BE_BASE_URL`을 보관한다. 처음 전환할 때 `.frontend.env`가 없으면 실행 중인 FE에서 기존 값을 읽어 보존한다. 초기 서버에서는 `.frontend.env`에 값이 먼저 필요하다. 이 파일을 셸 코드로 실행하지 않고 허용한 변수만 읽는다.
 
-적용 직전 실행 중인 컨테이너도 확인해서 다른 앱의 버전을 유지한다. FE 배포는 FE만, BE 배포는 BE만 갱신한다. FE 배포 실패 시 이전 이미지와 BE 주소를 함께 복원하고 성공한 설정 파일은 유지한다. BE·infra 배포와 인증서 갱신도 저장된 FE 설정을 사용한다. 모든 배포 스크립트는 같은 파일 잠금으로 동시 실행을 방지한다.
+적용 직전 실행 중인 컨테이너도 확인해서 다른 앱의 버전을 유지한다. 각 앱 배포는 해당 서비스만 갱신한다. FE 배포 실패 시 이전 이미지와 BE 주소를 함께 복원하고 성공한 설정 파일은 유지한다. recommendation 배포도 검증 실패 시 이전 이미지로 복원한다. BE·infra 배포와 인증서 갱신도 저장된 FE 설정을 사용한다. 모든 배포 스크립트는 같은 파일 잠금으로 동시 실행을 방지한다.
 
 infra 적용은 기존 파일을 백업하고 새 설정을 검증한 뒤 서비스를 갱신한다. 실패 시 이전 파일 복원을 시도한다. DB 데이터·관리자 비밀번호는 삭제하지 않는다. 첫 구성에서 실패하면 새 BE·DB 컨테이너가 남을 수 있으므로 상태를 확인한다. 설정 복원은 DB 데이터나 스키마 복원이 아니다.
 
@@ -97,11 +102,15 @@ infra 적용은 기존 파일을 백업하고 새 설정을 검증한 뒤 서비
 
 ## 로컬 개발과 후속 작업
 
+recommendation 최초 추가 시에는 해당 레포 Actions를 `deploy=false`로 실행하고 infra Actions Variable `RECOMMENDATION_INITIAL_IMAGE`에 게시된 ECR 커밋 태그 주소를 넣는다. infra를 적용하면 이미지 주소를 `.images.env`에 저장한다. 이후에는 저장된 주소·실행 중 이미지가 우선하므로 초기 Variable은 제거해도 된다. ECR·IAM은 infra workflow가 자동 생성하지 않으며 업로드 권한은 `aws/github-actions-recommendation-ecr-policy.json`에 기록한다.
+
+BE의 `RECOMMENDATION_BASE_URL`은 Compose가 `http://recommendation:8000`으로 주입한다. 로컬 BE는 BE 레포의 `scripts/setup-local-recommendation.ps1`로 공개 주소와 API 키를 `.env`에 설정한다. `NODE_ENV`와 관계없이 키가 있을 때만 헤더로 보내며, EC2 BE에는 키를 넣지 않는다. BE 요청 함수·확인 API 사용법은 BE 레포의 `docs/recommendation.md`를 따른다.
+
 로컬 BE는 개발자 PC의 MySQL을 사용한다. 직접 설치하거나 BE 레포에 로컬 DB용 Compose를 추가할 수 있다. 로컬 BE가 PC에서 실행되면 DB 주소는 `127.0.0.1:<로컬 포트>`다. Dev의 `db:3306`을 로컬에서 그대로 사용하지 않는다.
 
-공용 Dev BE·DB의 호스트 포트는 열려 있지 않다. 로컬 Next.js 서버는 API 도메인의 HTTPS 경로에 `X-Dev-Api-Key`를 넣어 BE에 접근한다. 키와 호출 함수는 서버에서만 사용한다. FE 레포의 공통 fetch 함수·로컬 환경변수 연결은 후속 작업이다.
+공용 Dev BE·DB의 호스트 포트는 열려 있지 않다. 로컬 Next.js 서버는 API 도메인의 HTTPS 경로에 `X-Dev-Api-Key`를 넣어 BE에 접근한다. 키와 호출 함수는 서버에서만 사용한다. FE의 공통 fetch 함수와 로컬 환경변수 설정은 FE 레포에서 관리한다.
 
-다음 DB 작업은 ORM 선택, 앱용 DB·계정 생성, 마이그레이션, 실제 쿼리 검증이다. recommendation 배포와 `/recommendation/` 전달은 아직 구현하지 않았다.
+다음 DB 작업은 ORM 선택, 앱용 DB·계정 생성, 마이그레이션, 실제 쿼리 검증이다. recommendation은 health와 통신만 준비했으며 실제 추천 기능은 후속 작업이다.
 
 ## 참고
 

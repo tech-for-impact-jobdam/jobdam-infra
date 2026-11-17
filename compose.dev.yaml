@@ -14,12 +14,24 @@ services:
       PORT: "4000"
       DB_HOST: db
       DB_PORT: "3306"
-    networks: [app, database]
+      RECOMMENDATION_BASE_URL: http://recommendation:8000
+    networks: [app, database, recommendation]
     healthcheck:
       test: ["CMD", "node", "-e", 'fetch("http://127.0.0.1:4000/api/health", {signal: AbortSignal.timeout(3000)}).then(async r => {const b = await r.json(); if (r.status !== 200 || b.status !== "ok" || b.service !== "jobdam-be") process.exit(1)}).catch(() => process.exit(1))']
       interval: 10s
       timeout: 5s
       start_period: 20s
+      retries: 12
+
+  recommendation:
+    image: ${RECOMMENDATION_IMAGE:?Set RECOMMENDATION_IMAGE to the recommendation image}
+    restart: unless-stopped
+    networks: [recommendation]
+    healthcheck:
+      test: ["CMD", "python", "-c", 'import json,urllib.request; r=urllib.request.urlopen("http://127.0.0.1:8000/health",timeout=3); assert r.status==200 and json.load(r)=={"status":"ok","service":"jobdam-recommendation"}']
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
       retries: 12
 
   db:
@@ -56,10 +68,11 @@ services:
       - /opt/jobdam/secrets/nginx:/etc/nginx/private:ro
       - /opt/jobdam/letsencrypt:/etc/letsencrypt:ro
       - /opt/jobdam/acme/webroot:/var/www/acme:ro
-    networks: [app]
+    networks: [app, recommendation]
 
 networks:
   app:
+  recommendation:
   database:
     internal: true
 

@@ -13,7 +13,7 @@ ecr_login
 trap 'docker logout 578631215504.dkr.ecr.ap-southeast-2.amazonaws.com >/dev/null 2>&1 || true' EXIT
 "${compose[@]}" pull backend
 if "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 120 backend &&
-    verify_internal && verify_frontend; then
+    verify_internal && verify_frontend && verify_backend_recommendation; then
     save_images
     echo "Backend deployed; frontend image and DB volume retained."
 else
