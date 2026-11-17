@@ -11,6 +11,13 @@ on:
       - scripts/deploy-be.sh
       - scripts/deploy-common.sh
       - tests/mysql-root-secret.sh
+      - tests/test_api_secret.py
+      - scripts/render-api-secret.py
+      - scripts/verify-edge.py
+      - scripts/tls-common.sh
+      - scripts/renew-dev-tls.sh
+      - systemd/jobdam-tls-renew.service
+      - systemd/jobdam-tls-renew.timer
       - scripts/apply-dev-infra.sh
       - .github/workflows/apply-dev-infra.yml
   workflow_dispatch:
@@ -37,6 +44,7 @@ jobs:
         run: |
           for script in scripts/*.sh; do bash -n "$script"; done
           bash tests/mysql-root-secret.sh
+          python3 -m unittest discover -s tests -p 'test_*.py'
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-region: ${{ env.AWS_REGION }}
@@ -58,12 +66,18 @@ jobs:
               "scripts/deploy-be.sh",
               "scripts/deploy-common.sh",
               "scripts/apply-dev-infra.sh",
+              "scripts/render-api-secret.py",
+              "scripts/verify-edge.py",
+              "scripts/tls-common.sh",
+              "scripts/renew-dev-tls.sh",
+              "systemd/jobdam-tls-renew.service",
+              "systemd/jobdam-tls-renew.timer",
           )
           commands = [
               "set -eu",
               "staged=$(mktemp -d)",
               'trap \'rm -rf -- "$staged"\' EXIT',
-              'mkdir -p "$staged/nginx" "$staged/scripts"',
+              'mkdir -p "$staged/nginx" "$staged/scripts" "$staged/systemd"',
           ]
           for name in files:
               encoded = base64.b64encode(Path(name).read_bytes()).decode()

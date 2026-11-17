@@ -1,4 +1,6 @@
 .images.env
 secrets/
+letsencrypt/
+acme/
 .env
 .env.*

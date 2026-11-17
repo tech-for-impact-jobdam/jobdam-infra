@@ -10,7 +10,7 @@ MySQL은 8.0.46, 기본 저장 엔진 InnoDB, 기본 문자셋 utf8mb4, 정렬 �
 
 ```mermaid
 flowchart LR
-    Browser[브라우저] -->|HTTP 80| Nginx
+    Browser[브라우저] -->|FE 도메인 HTTPS 443| Nginx
     subgraph EC2[Dev EC2]
         Nginx -->|frontend:3000| FE[Next.js]
         FE -->|backend:4000/api/health| BE[NestJS]
@@ -23,14 +23,15 @@ flowchart LR
 
 | 호출 | 주소 | 현재 상태 |
 |---|---|---|
-| 브라우저 → FE | EC2 공개 IP의 HTTP 80번 | Nginx가 FE로 전달 |
+| 브라우저 → FE | `https://jobdam-dev.duckdns.org` | HTTP는 HTTPS로 이동 |
+| 로컬 서버 → 공용 Dev BE | `https://jobdam-api-dev.duckdns.org/api/health` | `X-Dev-Api-Key` 필요 |
 | FE 서버 → BE | `http://backend:4000/api/health` | 배포 검증에서 FE 컨테이너 안의 Node.js로 호출 |
 | BE → MySQL | `db:3306` | TCP 연결 검증. 앱 계정 인증·쿼리는 후속 작업 |
 | BE → DB 데이터 조회·저장 | 이후 DB 드라이버/ORM으로 구현 | 아직 없음 |
 
 `backend`, `db`는 Docker 내부 DNS 이름이다. 브라우저나 개발자 PC에서는 해석되지 않는다. 컨테이너 안의 `localhost`는 그 컨테이너 자신이므로 다른 서비스를 부를 때 사용하지 않는다.
 
-BE·DB에는 호스트 포트를 연결하지 않는다. Nginx의 공개 BE 경로도 이번에는 추가하지 않는다. HTTPS·도메인·개발용 API 키 검사는 후속 작업이다. 기존 FE 화면에는 더미 API 호출 기능을 추가하지 않았다.
+BE·DB에는 호스트 포트를 연결하지 않는다. Nginx만 80·443을 공개하고, API 도메인의 `/api/` 요청은 개발용 키를 확인한 뒤 BE로 전달한다. 키가 없거나 틀리면 401, API의 HTTP 요청은 403, 미구현 AI 경로와 나머지 API 도메인 경로는 404다. IP 직접 접근과 알 수 없는 호스트는 거부한다. 기존 FE 화면에는 더미 API 호출 기능을 추가하지 않았다. 인증서·키 관리와 검증은 [HTTPS 운영 안내](dev-https.md)를 따른다.
 
 ## FE에서 BE 호출
 
@@ -91,16 +92,16 @@ infra 적용은 기존 파일을 백업하고 새 설정을 검증한 뒤 서비
 1. BE Actions를 `deploy=false`로 실행해서 커밋 태그 이미지를 ECR에 올린다.
 2. EC2의 `.images.env`에 실행 중인 FE 이미지와 첫 BE 이미지 주소를 기록한다. 비밀값은 포함하지 않는다.
 3. Parameter Store의 root `SecureString`을 먼저 준비한다. 기존 EC2 파일에서 이전할 때는 임시 권한으로 `scripts/migrate-mysql-root-parameter.sh`를 실행한다. 기존 Parameter가 다른 값이면 덮어쓰지 않는다. 이전 후 임시 쓰기 권한을 제거한다.
-4. infra 변경을 main에 반영한다. 자동 실행이 Parameter를 읽고 DB 볼륨·BE를 준비해 내부 연결을 검증한다.
+4. [HTTPS 운영 안내](dev-https.md)에 따라 API SecureString과 최초 인증서를 준비한다. infra 변경을 main에 반영하면 자동 실행이 Parameter를 읽고 설정·내부 연결·HTTPS 접근 경계를 검증한다.
 5. BE Actions를 기본 `deploy=true`로 실행해 단독 BE 배포 경로도 확인한다.
 
 ## 로컬 개발과 후속 작업
 
 로컬 BE는 개발자 PC의 MySQL을 사용한다. 직접 설치하거나 BE 레포에 로컬 DB용 Compose를 추가할 수 있다. 로컬 BE가 PC에서 실행되면 DB 주소는 `127.0.0.1:<로컬 포트>`다. Dev의 `db:3306`을 로컬에서 그대로 사용하지 않는다.
 
-현재 공용 Dev BE·DB의 외부 포트는 열려 있지 않다. 로컬 FE에서 공용 Dev BE에 접근하는 HTTPS·API 키 경로는 이후 구현한다.
+공용 Dev BE·DB의 호스트 포트는 열려 있지 않다. 로컬 Next.js 서버는 API 도메인의 HTTPS 경로에 `X-Dev-Api-Key`를 넣어 BE에 접근한다. 키와 호출 함수는 서버에서만 사용한다. FE 레포의 공통 fetch 함수·로컬 환경변수 연결은 후속 작업이다.
 
-다음 DB 작업은 ORM 선택, 앱용 DB·계정 생성, 마이그레이션, 실제 쿼리 검증이다. AI, 도메인·HTTPS, 외부 API 키 검사도 이번 구성에는 포함되지 않는다.
+다음 DB 작업은 ORM 선택, 앱용 DB·계정 생성, 마이그레이션, 실제 쿼리 검증이다. AI 배포와 `/ai/` 전달은 아직 구현하지 않았다.
 
 ## 참고
 

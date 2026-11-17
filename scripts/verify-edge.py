@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Verify HTTPS and access boundaries locally with valid public certificates."""
+import http.client
+import json
+from pathlib import Path
+import socket
+import ssl
+
+FE = "jobdam-dev.duckdns.org"
+API = "jobdam-api-dev.duckdns.org"
+
+
+def request(domain, path="/", headers=None, tls=True):
+    context = ssl.create_default_context()
+    connection = http.client.HTTPConnection("127.0.0.1", 443 if tls else 80, timeout=10)
+    raw = socket.create_connection(("127.0.0.1", 443 if tls else 80), timeout=10)
+    try:
+        connection.sock = context.wrap_socket(raw, server_hostname=domain) if tls else raw
+        connection.request("GET", path, headers={"Host": domain, **(headers or {})})
+        response = connection.getresponse()
+        return response.status, response.read(), dict(response.getheaders())
+    finally:
+        connection.close()
+        raw.close()
+
+
+def verify():
+    key = Path("secrets/dev-api-key").read_text().strip()
+    assert request(FE)[0] == 200, "FE HTTPS"
+    status, _, headers = request(FE, "/?check=1", tls=False)
+    assert status == 308 and headers["Location"] == f"https://{FE}/?check=1", "FE redirect"
+    assert request(API, "/api/health", tls=False)[0] == 403, "HTTP API denied"
+    for headers in ({}, {"X-Dev-Api-Key": "wrong"}, {"X-Dev-Api-Key": key.upper()}):
+        assert request(API, "/api/health", headers)[0] == 401, "Invalid/missing key denied"
+    status, body, _ = request(API, "/api/health", {"X-Dev-Api-Key": key})
+    assert status == 200 and json.loads(body) == {"status": "ok", "service": "jobdam-be"}, "Valid API key"
+    for path in ("/", "/ai/health", "/api", "/docs"):
+        assert request(API, path, {"X-Dev-Api-Key": key})[0] == 404, f"Unknown API route: {path}"
+    assert request(FE, "/api/health")[0] == 404, "FE cannot proxy BE without a key"
+    try:
+        request("127.0.0.1", tls=False)
+    except http.client.RemoteDisconnected:
+        pass
+    else:
+        raise AssertionError("Default HTTP vhost must drop the connection")
+    try:
+        request("unknown.invalid")
+    except ssl.SSLError:
+        pass
+    else:
+        raise AssertionError("Unknown TLS SNI must be rejected")
+    try:
+        request(API, "/api/health", {"Host": "unknown.invalid", "X-Dev-Api-Key": key})
+    except http.client.RemoteDisconnected:
+        pass
+    else:
+        raise AssertionError("Unknown HTTPS Host must be rejected")
+    print("HTTPS, redirect, API key, route and direct-IP/Host boundaries verified.")
+
+
+if __name__ == "__main__":
+    verify()

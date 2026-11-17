@@ -50,8 +50,12 @@ services:
     restart: unless-stopped
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - /opt/jobdam/secrets/nginx:/etc/nginx/private:ro
+      - /opt/jobdam/letsencrypt:/etc/letsencrypt:ro
+      - /opt/jobdam/acme/webroot:/var/www/acme:ro
     networks: [app]
 
 networks:
