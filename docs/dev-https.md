@@ -11,11 +11,12 @@
 | `https://jobdam-api-dev.duckdns.org/api/health` | 정상 `X-Dev-Api-Key`가 있으면 BE 응답 200 |
 | API 경로의 키 없음·오답 | 401 |
 | API 도메인의 HTTP | 403. 키가 있는 요청은 처음부터 HTTPS 사용 |
-| API 도메인의 `/recommendation/`, `/docs`, `/` 등 | 404. recommendation은 아직 미배포 |
+| `https://jobdam-api-dev.duckdns.org/recommendation/health` | 정상 `X-Dev-Api-Key`가 있으면 FastAPI 응답 200. 키 없음·오답은 401 |
+| `/recommendation`, `/docs`, `/` 등 | 404. recommendation은 `/health`만 제공 |
 | 등록되지 않은 Host·IP 직접 접근 | HTTP 연결 종료, 알 수 없는 TLS SNI의 핸드셰이크 거부 |
 | 두 도메인의 `/.well-known/acme-challenge/` HTTP 경로 | 인증기관의 도메인 검증 파일만 제공 |
 
-정상 API 도메인을 Host/SNI로 지정해 IP에 직접 연결해도 `/api/`는 같은 키 검사를 거친다. 이 키는 개발자용 외부 입구를 제한하며 사용자 인증·권한 검사를 대신하지 않는다. BE·DB 컨테이너 포트는 계속 호스트에 공개하지 않는다. Dev Next.js→BE는 `http://backend:4000/api` 내부 주소를 사용하므로 Nginx용 키가 필요 없다.
+정상 API 도메인을 Host/SNI로 지정해 IP에 직접 연결해도 `/api/`와 `/recommendation/`는 같은 키 검사를 거친다. 이 키는 개발자용 외부 입구를 제한하며 사용자 인증·권한 검사를 대신하지 않는다. BE·recommendation·DB 컨테이너 포트는 호스트에 공개하지 않는다. Dev Next.js→BE는 `http://backend:4000/api`, BE→recommendation은 `http://recommendation:8000` 내부 주소를 사용하므로 Nginx용 키가 필요 없다.
 
 보안 그룹에는 443/TCP 인터넷 접근을 추가했다. 기존 80/TCP 및 특정 IP의 SSH 22 규칙은 유지한다. DNS·보안 그룹·EIP는 이 Compose workflow가 자동 생성하는 리소스가 아니다.
 
@@ -28,13 +29,15 @@ infra 배포의 `render-api-secret.py`가 EC2 역할로 값을 조회한다. 64�
 - `/opt/jobdam/secrets/dev-api-key`: 검증용 사본. root만 읽는 0600.
 - `/opt/jobdam/secrets/nginx/dev-api-key.map`: Nginx가 읽는 키 검사 규칙. 파일 0600, 디렉터리 0700.
 
-Nginx에는 `secrets/nginx` 디렉터리만 읽기 전용으로 연결한다. 키는 FE·BE 컨테이너로 전달하지 않으며 BE로 프록시할 때 해당 헤더를 제거한다. Nginx의 문자열 map은 대소문자를 구분하지 않으므로 고정 형식의 키를 대소문자 구분 정규식으로 검사한다.
+Nginx에는 `secrets/nginx` 디렉터리만 읽기 전용으로 연결한다. 키는 EC2의 FE·BE·recommendation 컨테이너로 전달하지 않으며 BE나 recommendation으로 프록시할 때 해당 헤더를 제거한다. Nginx의 문자열 map은 대소문자를 구분하지 않으므로 고정 형식의 키를 대소문자 구분 정규식으로 검사한다.
 
 조회 실패·형식 오류·기존 키와 불일치하면 배포를 중단한다. Parameter만 바꾸는 것은 지원하는 키 교체 절차가 아니다. 교체 시 개발자 환경변수와 Nginx 실행 사본을 함께 전환하는 절차를 별도로 수행한다.
 
 개발자는 권한 있는 AWS 콘솔의 시드니 리전 Parameter Store에서 값을 확인해 로컬 서버 전용 `DEV_API_KEY` 환경변수에 넣는다. FE의 `beFetch`는 이 변수에 값이 있으면 실행 모드와 관계없이 HTTPS 요청에 키를 넣는다. 로컬 `pnpm dev`와 production 모드의 `pnpm start` 모두 해당한다. EC2는 내부 BE 주소를 사용하고 키 환경변수를 설정하지 않으므로 보내지 않는다. FE의 BE 주소는 GitHub Secret `BE_BASE_URL`에서 런타임에 주입하고 로컬은 `.env.local`을 사용한다.
 
 값은 채팅·Git·이미지·명령 인수·로그에 남기지 않는다. `nginx -T`는 전체 설정과 키까지 출력할 수 있으므로 사용하지 않고, 설정 확인은 `nginx -t`로 한다. [FE 설정·요청 함수 안내](https://github.com/tech-for-impact-jobdam/jobdam-fe/blob/main/docs/backend-requests.md)를 따른다.
+
+로컬 BE는 같은 키를 `.env`의 `RECOMMENDATION_API_KEY`로 설정하고 `RECOMMENDATION_BASE_URL=https://jobdam-api-dev.duckdns.org/recommendation`을 사용한다. Nginx가 `/recommendation/` 접두사를 제거하므로 공개 `/recommendation/health`는 FastAPI의 `/health`로 전달된다. BE의 `/api/health/recommendation`은 BE가 실제로 recommendation을 호출하는 확인 API다.
 
 ## 인증서와 자동 갱신
 

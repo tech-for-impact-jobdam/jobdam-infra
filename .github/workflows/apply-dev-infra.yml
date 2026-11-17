@@ -9,9 +9,11 @@ on:
       - nginx/default.conf
       - scripts/deploy-fe.sh
       - scripts/deploy-be.sh
+      - scripts/deploy-recommendation.sh
       - scripts/deploy-common.sh
       - tests/mysql-root-secret.sh
       - tests/frontend-runtime-env.sh
+      - tests/recommendation-deploy.sh
       - tests/test_api_secret.py
       - scripts/render-api-secret.py
       - scripts/verify-edge.py
@@ -38,6 +40,7 @@ jobs:
     env:
       AWS_REGION: ap-southeast-2
       EC2_INSTANCE_ID: ${{ secrets.EC2_INSTANCE_ID }}
+      RECOMMENDATION_INITIAL_IMAGE: ${{ vars.RECOMMENDATION_INITIAL_IMAGE }}
     steps:
       - uses: actions/checkout@v4
       - name: Validate deployment scripts and secret failure handling
@@ -46,6 +49,7 @@ jobs:
           for script in scripts/*.sh; do bash -n "$script"; done
           bash tests/mysql-root-secret.sh
           bash tests/frontend-runtime-env.sh
+          bash tests/recommendation-deploy.sh
           python3 -m unittest discover -s tests -p 'test_*.py'
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -59,6 +63,8 @@ jobs:
           python3 - <<'PY' > ssm-parameters.json
           import base64
           import json
+          import os
+          import shlex
           from pathlib import Path
 
           files = (
@@ -66,6 +72,7 @@ jobs:
               "nginx/default.conf",
               "scripts/deploy-fe.sh",
               "scripts/deploy-be.sh",
+              "scripts/deploy-recommendation.sh",
               "scripts/deploy-common.sh",
               "scripts/apply-dev-infra.sh",
               "scripts/render-api-secret.py",
@@ -84,7 +91,8 @@ jobs:
           for name in files:
               encoded = base64.b64encode(Path(name).read_bytes()).decode()
               commands.append(f'printf "%s" "{encoded}" | base64 -d > "$staged/{name}"')
-          commands.append('bash "$staged/scripts/apply-dev-infra.sh" "$staged"')
+          initial_image = shlex.quote(os.environ.get("RECOMMENDATION_INITIAL_IMAGE", ""))
+          commands.append(f'RECOMMENDATION_IMAGE={initial_image} bash "$staged/scripts/apply-dev-infra.sh" "$staged"')
           print(json.dumps({"commands": commands, "executionTimeout": ["420"]}))
           PY
 

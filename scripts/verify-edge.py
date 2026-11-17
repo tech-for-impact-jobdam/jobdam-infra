@@ -34,9 +34,15 @@ def verify():
         assert request(API, "/api/health", headers)[0] == 401, "Invalid/missing key denied"
     status, body, _ = request(API, "/api/health", {"X-Dev-Api-Key": key})
     assert status == 200 and json.loads(body) == {"status": "ok", "service": "jobdam-be"}, "Valid API key"
-    for path in ("/", "/recommendation/health", "/api", "/docs"):
+    assert request(API, "/recommendation/health", tls=False)[0] == 403, "HTTP recommendation denied"
+    for headers in ({}, {"X-Dev-Api-Key": "wrong"}, {"X-Dev-Api-Key": key.upper()}):
+        assert request(API, "/recommendation/health", headers)[0] == 401, "Invalid/missing recommendation key denied"
+    status, body, _ = request(API, "/recommendation/health", {"X-Dev-Api-Key": key})
+    assert status == 200 and json.loads(body) == {"status": "ok", "service": "jobdam-recommendation"}, "Valid recommendation API key"
+    for path in ("/", "/recommendation", "/recommendation/docs", "/recommendation/openapi.json", "/recommendation/unknown", "/api", "/docs"):
         assert request(API, path, {"X-Dev-Api-Key": key})[0] == 404, f"Unknown API route: {path}"
     assert request(FE, "/api/health")[0] == 404, "FE cannot proxy BE without a key"
+    assert request(FE, "/recommendation/health")[0] == 404, "FE cannot proxy recommendation without a key"
     try:
         request("127.0.0.1", tls=False)
     except http.client.RemoteDisconnected:

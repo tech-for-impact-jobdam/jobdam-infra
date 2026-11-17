@@ -105,30 +105,42 @@ validate_image() {
 load_images() {
     local key value container service
     FE_IMAGE= BE_IMAGE=
+    # Only the initial infra rollout supplies this value; later deployments read state.
+    RECOMMENDATION_IMAGE=${RECOMMENDATION_IMAGE:-}
     if [[ -f .images.env ]]; then
         while IFS='=' read -r key value; do
             case "$key" in
                 FE_IMAGE) FE_IMAGE=$value ;;
                 BE_IMAGE) BE_IMAGE=$value ;;
+                RECOMMENDATION_IMAGE) RECOMMENDATION_IMAGE=$value ;;
                 *) echo "Invalid image state key" >&2; return 1 ;;
             esac
         done < .images.env
     fi
-    for service in frontend backend; do
+    for service in frontend backend recommendation; do
         container=$(docker ps -q --filter label=com.docker.compose.project=jobdam-dev \
             --filter label=com.docker.compose.service="$service")
         if [[ -n "$container" ]]; then
             value=$(docker inspect --format '{{.Config.Image}}' "$container")
             [[ "$(docker image inspect --format '{{.Id}}' "$value")" == \
                 "$(docker inspect --format '{{.Image}}' "$container")" ]] || return 1
-            if [[ "$service" == frontend ]]; then FE_IMAGE=$value; else BE_IMAGE=$value; fi
+            case "$service" in
+                frontend) FE_IMAGE=$value ;;
+                backend) BE_IMAGE=$value ;;
+                recommendation) RECOMMENDATION_IMAGE=$value ;;
+            esac
         fi
     done
     validate_image fe "$FE_IMAGE" && validate_image be "$BE_IMAGE" || {
         echo "Valid FE_IMAGE and BE_IMAGE are required in .images.env or running containers" >&2
         return 1
     }
-    export FE_IMAGE BE_IMAGE
+    if [[ -n "$RECOMMENDATION_IMAGE" ]]; then
+        validate_image recommendation "$RECOMMENDATION_IMAGE" || {
+            echo "Invalid recommendation image" >&2; return 1;
+        }
+    fi
+    export FE_IMAGE BE_IMAGE RECOMMENDATION_IMAGE
     load_frontend_env
 }
 
@@ -136,6 +148,9 @@ save_images() {
     local state
     state=$(mktemp .images.env.XXXXXX)
     printf 'FE_IMAGE=%s\nBE_IMAGE=%s\n' "$FE_IMAGE" "$BE_IMAGE" > "$state"
+    if [[ -n "${RECOMMENDATION_IMAGE:-}" ]]; then
+        printf 'RECOMMENDATION_IMAGE=%s\n' "$RECOMMENDATION_IMAGE" >> "$state"
+    fi
     chmod 600 "$state"
     mv "$state" .images.env
     save_frontend_env
@@ -178,5 +193,28 @@ verify_internal() {
         console.log("BE -> MySQL TCP verified (no app credentials or DB queries).");
       });
       socket.on("error", e => {console.error(e.message); process.exit(1)});
+    ' &&
+    verify_recommendation
+}
+
+verify_recommendation() {
+    "${compose[@]}" exec -T backend node -e '
+      fetch(process.env.RECOMMENDATION_BASE_URL + "/health", {signal: AbortSignal.timeout(5000)})
+        .then(async r => {
+          const body = await r.json();
+          if (r.status !== 200 || body.status !== "ok" || body.service !== "jobdam-recommendation") process.exit(1);
+          console.log("BE -> recommendation internal HTTP verified:", JSON.stringify(body));
+        }).catch(() => process.exit(1));
+    '
+}
+
+verify_backend_recommendation() {
+    "${compose[@]}" exec -T backend node -e '
+      fetch("http://127.0.0.1:4000/api/health/recommendation", {signal: AbortSignal.timeout(8000)})
+        .then(async r => {
+          const body = await r.json();
+          if (r.status !== 200 || body.status !== "ok" || body.service !== "jobdam-be" || body.recommendation !== "ok") process.exit(1);
+          console.log("BE recommendation health API verified:", JSON.stringify(body));
+        }).catch(() => process.exit(1));
     '
 }

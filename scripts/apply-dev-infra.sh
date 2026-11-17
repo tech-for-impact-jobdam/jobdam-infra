@@ -12,7 +12,7 @@ python3 "$staged/scripts/render-api-secret.py"
 test -s letsencrypt/live/jobdam-dev/fullchain.pem
 test -s letsencrypt/live/jobdam-dev/privkey.pem
 
-files=(compose.dev.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-common.sh
+files=(compose.dev.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-recommendation.sh scripts/deploy-common.sh
     scripts/render-api-secret.py scripts/verify-edge.py scripts/tls-common.sh scripts/renew-dev-tls.sh
     systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer)
 mkdir -p systemd
@@ -29,7 +29,7 @@ for file in "$staged"/scripts/*.sh; do bash -n "$file"; done
 staged_compose=(docker compose -p jobdam-dev -f "$staged/compose.dev.yaml")
 "${staged_compose[@]}" config --quiet
 ecr_login
-"${staged_compose[@]}" pull backend db
+"${staged_compose[@]}" pull backend db recommendation
 "${staged_compose[@]}" run --rm --no-deps --pull never -T nginx nginx -t
 
 copy_files() {
@@ -38,7 +38,7 @@ copy_files() {
 }
 
 apply() {
-    "${compose[@]}" up -d --pull never --wait --wait-timeout 240 db backend frontend nginx &&
+    "${compose[@]}" up -d --pull never --wait --wait-timeout 240 db recommendation backend frontend nginx &&
         "${compose[@]}" exec -T nginx nginx -t &&
         "${compose[@]}" exec -T nginx nginx -s reload &&
         verify_frontend && verify_internal &&
@@ -50,7 +50,7 @@ apply() {
 
 if copy_files && apply; then
     save_images
-    echo "Infra applied. FE/BE images retained; MySQL is healthy; internal links verified."
+    echo "Infra applied. FE/BE/recommendation images retained; MySQL is healthy; internal links verified."
 else
     echo "Infra verification failed. Restoring previous configuration files." >&2
     for file in "${files[@]}"; do
@@ -69,6 +69,9 @@ else
     fi
     # Initial rollback may restore the old FE/nginx-only configuration.
     mapfile -t services < <("${compose[@]}" config --services)
+    if ! printf '%s\n' "${services[@]}" | grep -qx recommendation; then
+        "${staged_compose[@]}" stop recommendation || true
+    fi
     if ! { "${compose[@]}" up -d --pull never --wait --wait-timeout 180 "${services[@]}" &&
         "${compose[@]}" exec -T nginx nginx -s reload && verify_frontend; }; then
         echo "Rollback verification failed; inspect the stack." >&2
