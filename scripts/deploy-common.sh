@@ -2,6 +2,57 @@
 # Source after changing to /opt/jobdam and acquiring .deploy-fe.lock.
 compose=(docker compose -p jobdam-dev -f compose.dev.yaml)
 
+validate_be_url() {
+    BE_BASE_URL="$1" python3 - <<'PY'
+import os, re, sys
+from urllib.parse import urlsplit
+value = os.environ["BE_BASE_URL"]
+try:
+    url = urlsplit(value)
+    valid = (
+        bool(value) and not re.search(r"[\s\\]", value)
+        and url.scheme in ("http", "https") and bool(url.hostname)
+        and not url.username and not url.password and not url.query and not url.fragment
+        and (url.port is None or 1 <= url.port <= 65535)
+        and re.fullmatch(r"[A-Za-z0-9.:-]+", url.hostname)
+        and re.fullmatch(r"[A-Za-z0-9/._~%-]*", url.path)
+    )
+except ValueError:
+    valid = False
+sys.exit(0 if valid else 1)
+PY
+}
+
+load_frontend_env() {
+    local key value container
+    BE_BASE_URL=
+    if [[ -f .frontend.env ]]; then
+        while IFS='=' read -r key value; do
+            if [[ "$key" != BE_BASE_URL || -n "$BE_BASE_URL" ]]; then
+                echo "Invalid frontend runtime configuration" >&2
+                return 1
+            fi
+            BE_BASE_URL=$value
+        done < .frontend.env
+    else
+        # One-time migration from the existing running frontend; no hardcoded URL.
+        container=$(docker ps -q --filter label=com.docker.compose.project=jobdam-dev \
+            --filter label=com.docker.compose.service=frontend) || return 1
+        [[ -n "$container" ]] || { echo "Frontend runtime configuration is required" >&2; return 1; }
+        BE_BASE_URL=$(docker exec "$container" node -p 'process.env.BE_BASE_URL || ""') || return 1
+    fi
+    validate_be_url "$BE_BASE_URL" || { echo "Invalid BE_BASE_URL" >&2; return 1; }
+    export BE_BASE_URL
+}
+
+save_frontend_env() {
+    local state
+    state=$(mktemp .frontend.env.XXXXXX)
+    printf 'BE_BASE_URL=%s\n' "$BE_BASE_URL" > "$state"
+    chmod 600 "$state"
+    mv "$state" .frontend.env
+}
+
 sync_mysql_root_secret() (
     # Subshell keeps tracing disabled and temporary files isolated from callers.
     set +x
@@ -78,6 +129,7 @@ load_images() {
         return 1
     }
     export FE_IMAGE BE_IMAGE
+    load_frontend_env
 }
 
 save_images() {
@@ -86,6 +138,7 @@ save_images() {
     printf 'FE_IMAGE=%s\nBE_IMAGE=%s\n' "$FE_IMAGE" "$BE_IMAGE" > "$state"
     chmod 600 "$state"
     mv "$state" .images.env
+    save_frontend_env
 }
 
 ecr_login() {

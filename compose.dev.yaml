@@ -3,7 +3,7 @@ services:
     image: ${FE_IMAGE:?Set FE_IMAGE to the frontend image}
     restart: unless-stopped
     environment:
-      BE_BASE_URL: http://backend:4000/api
+      BE_BASE_URL: ${BE_BASE_URL:?Set BE_BASE_URL through the frontend deployment}
     networks: [app]
 
   backend:

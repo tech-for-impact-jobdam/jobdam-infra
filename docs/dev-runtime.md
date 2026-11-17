@@ -35,15 +35,13 @@ BE·DB에는 호스트 포트를 연결하지 않는다. Nginx만 80·443을 공
 
 ## FE에서 BE 호출
 
-Compose가 FE에 `BE_BASE_URL=http://backend:4000/api`를 주입한다. 향후 FE 서버 코드에서는 다음처럼 사용할 수 있다.
+FE Actions의 `BE_BASE_URL` GitHub Secret이 배포 스크립트와 Compose를 거쳐 FE 실행 환경에 주입된다. 현재 값은 `http://backend:4000/api`이며 Compose에는 주소를 고정하지 않는다. 성공한 설정은 EC2의 `.frontend.env`에 유지한다. FE 서버 코드에서는 서버 전용 공통 요청 함수를 사용한다.
 
 ```ts
-// Server Component 또는 서버 전용 함수에서만 실행하는 예시
-const response = await fetch(`${process.env.BE_BASE_URL}/health`, {
-  cache: 'no-store',
-  signal: AbortSignal.timeout(5000),
-});
-if (!response.ok) throw new Error('BE 요청 실패');
+import { beFetch } from '@/lib/server/be-fetch';
+
+// Server Component, Server Action, Route Handler의 요청 처리 중 호출
+const response = await beFetch('/health');
 const result = await response.json();
 ```
 
@@ -83,14 +81,16 @@ BE Actions는 테스트·빌드, 실행 이미지의 HTTP 검사, ECR 업로드�
 
 배포용 IAM 사용자 `jobdam-github-actions`에는 기존 FE·SSM 권한에 더해 `jobdam-be` ECR 저장소 업로드·태그 조회 권한을 부여한다. 추가 정책은 `aws/github-actions-be-ecr-policy.json`에 기록한다. 이 JSON은 문서화된 정책이며 infra Actions가 IAM에 자동 적용하지 않는다.
 
-EC2의 `/opt/jobdam/.images.env`에는 마지막으로 성공한 FE·BE 이미지 주소를 보관한다. 적용 직전 실행 중인 컨테이너도 확인해서 다른 앱의 버전을 유지한다. FE 배포는 FE만, BE 배포는 BE만 갱신한다. 앱 갱신 실패 시 이전 이미지로 복원을 시도하고 실패로 보고한다. 모든 배포 스크립트는 같은 파일 잠금으로 동시 실행을 방지한다.
+EC2의 `/opt/jobdam/.images.env`에는 마지막으로 성공한 FE·BE 이미지 주소를, `.frontend.env`에는 FE의 `BE_BASE_URL`을 보관한다. 처음 전환할 때 `.frontend.env`가 없으면 실행 중인 FE에서 기존 값을 읽어 보존한다. 초기 서버에서는 `.frontend.env`에 값이 먼저 필요하다. 이 파일을 셸 코드로 실행하지 않고 허용한 변수만 읽는다.
+
+적용 직전 실행 중인 컨테이너도 확인해서 다른 앱의 버전을 유지한다. FE 배포는 FE만, BE 배포는 BE만 갱신한다. FE 배포 실패 시 이전 이미지와 BE 주소를 함께 복원하고 성공한 설정 파일은 유지한다. BE·infra 배포와 인증서 갱신도 저장된 FE 설정을 사용한다. 모든 배포 스크립트는 같은 파일 잠금으로 동시 실행을 방지한다.
 
 infra 적용은 기존 파일을 백업하고 새 설정을 검증한 뒤 서비스를 갱신한다. 실패 시 이전 파일 복원을 시도한다. DB 데이터·관리자 비밀번호는 삭제하지 않는다. 첫 구성에서 실패하면 새 BE·DB 컨테이너가 남을 수 있으므로 상태를 확인한다. 설정 복원은 DB 데이터나 스키마 복원이 아니다.
 
 ## 최초 배포 순서
 
 1. BE Actions를 `deploy=false`로 실행해서 커밋 태그 이미지를 ECR에 올린다.
-2. EC2의 `.images.env`에 실행 중인 FE 이미지와 첫 BE 이미지 주소를 기록한다. 비밀값은 포함하지 않는다.
+2. EC2의 `.images.env`에 실행 중인 FE 이미지와 첫 BE 이미지 주소를 기록한다. `.frontend.env`에는 `BE_BASE_URL=<FE가 사용할 BE 주소>` 한 줄을 준비한다. 기존 FE가 실행 중이면 최초 전환에서 그 값을 가져온다. 이 파일에는 API 키를 넣지 않는다.
 3. Parameter Store의 root `SecureString`을 먼저 준비한다. 기존 EC2 파일에서 이전할 때는 임시 권한으로 `scripts/migrate-mysql-root-parameter.sh`를 실행한다. 기존 Parameter가 다른 값이면 덮어쓰지 않는다. 이전 후 임시 쓰기 권한을 제거한다.
 4. [HTTPS 운영 안내](dev-https.md)에 따라 API SecureString과 최초 인증서를 준비한다. infra 변경을 main에 반영하면 자동 실행이 Parameter를 읽고 설정·내부 연결·HTTPS 접근 경계를 검증한다.
 5. BE Actions를 기본 `deploy=true`로 실행해 단독 BE 배포 경로도 확인한다.
