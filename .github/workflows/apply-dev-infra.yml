@@ -6,12 +6,15 @@ on:
       - main
     paths:
       - compose.dev.yaml
+      - compose.dev-db.yaml
       - nginx/default.conf
       - scripts/deploy-fe.sh
       - scripts/deploy-be.sh
       - scripts/deploy-recommendation.sh
       - scripts/deploy-common.sh
       - tests/mysql-root-secret.sh
+      - tests/mysql-app-secret.sh
+      - tests/be-deploy-migration.sh
       - tests/frontend-runtime-env.sh
       - tests/recommendation-deploy.sh
       - tests/test_api_secret.py
@@ -48,9 +51,21 @@ jobs:
         run: |
           for script in scripts/*.sh; do bash -n "$script"; done
           bash tests/mysql-root-secret.sh
+          bash tests/mysql-app-secret.sh
+          bash tests/be-deploy-migration.sh
           bash tests/frontend-runtime-env.sh
           bash tests/recommendation-deploy.sh
           python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: Validate Compose files with and without the app DB override
+        shell: bash
+        env:
+          FE_IMAGE: example/fe:test
+          BE_IMAGE: example/be:test
+          RECOMMENDATION_IMAGE: example/recommendation:test
+          BE_BASE_URL: http://backend:4000/api
+        run: |
+          docker compose -p jobdam-dev -f compose.dev.yaml config --quiet
+          docker compose -p jobdam-dev -f compose.dev.yaml -f compose.dev-db.yaml --profile migrate config --quiet
       - uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-region: ${{ env.AWS_REGION }}
@@ -69,6 +84,7 @@ jobs:
 
           files = (
               "compose.dev.yaml",
+              "compose.dev-db.yaml",
               "nginx/default.conf",
               "scripts/deploy-fe.sh",
               "scripts/deploy-be.sh",

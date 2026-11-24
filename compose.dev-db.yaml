@@ -1,0 +1,38 @@
+# App DB accounts for the Dev stack. Layered on compose.dev.yaml by the deploy
+# scripts (select_compose in scripts/deploy-common.sh) only when both password
+# copies exist under /opt/jobdam/secrets. Before the one-time account bootstrap
+# this file is simply not loaded, so the base stack never references missing
+# secret files and keeps deploying unchanged.
+services:
+  backend:
+    environment:
+      DB_NAME: jobdam
+      DB_USER: jobdam_app
+      DB_PASSWORD_FILE: /run/secrets/mysql_app_password
+    secrets: [mysql_app_password]
+
+  # One-off schema migration with the same image as backend. Never started by
+  # `up` (profile); deploy-be.sh runs it with `run --rm --no-deps migrate`.
+  migrate:
+    image: ${BE_IMAGE:?Set BE_IMAGE to the backend image}
+    profiles: [migrate]
+    restart: "no"
+    command: ["node", "dist/db/migrate.js"]
+    environment:
+      NODE_ENV: production
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: jobdam
+      DB_MIGRATION_USER: jobdam_migrator
+      DB_MIGRATION_PASSWORD_FILE: /run/secrets/mysql_migrator_password
+    secrets: [mysql_migrator_password]
+    networks: [database]
+    depends_on:
+      db:
+        condition: service_healthy
+
+secrets:
+  mysql_app_password:
+    file: /opt/jobdam/secrets/mysql-app-password
+  mysql_migrator_password:
+    file: /opt/jobdam/secrets/mysql-migrator-password
