@@ -19,6 +19,7 @@ if "${compose[@]}" up -d --no-deps --pull never frontend &&
     "${compose[@]}" exec -T nginx nginx -s reload &&
     verify_frontend && verify_internal; then
     save_images
+    cleanup_service_images fe "$FE_IMAGE"
     echo "Frontend image and runtime configuration deployed; backend and DB retained."
 else
     export FE_IMAGE=$previous

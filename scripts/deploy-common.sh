@@ -102,6 +102,23 @@ validate_image() {
     [[ "$image" =~ ^578631215504\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com/jobdam-${service}:[0-9a-f]{40}$ ]]
 }
 
+cleanup_service_images() {
+    local service=$1 current=$2 candidates referenced image status=0
+    validate_image "$service" "$current" || return 1
+    candidates=$(docker image ls "${current%:*}" --format '{{.Repository}}:{{.Tag}}') || return 1
+    referenced=$(docker container ls -a --format '{{.Image}}') || return 1
+    while IFS= read -r image; do
+        validate_image "$service" "$image" || continue
+        [[ "$image" != "$current" ]] || continue
+        grep -Fxq -- "$image" <<< "$referenced" && continue
+        if ! docker image rm "$image"; then
+            echo "Deployment verified, but cleanup failed for $image" >&2
+            status=1
+        fi
+    done <<< "$candidates"
+    return "$status"
+}
+
 load_images() {
     local key value container service
     FE_IMAGE= BE_IMAGE=

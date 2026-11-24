@@ -15,6 +15,7 @@ trap 'docker logout 578631215504.dkr.ecr.ap-southeast-2.amazonaws.com >/dev/null
 if "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 120 backend &&
     verify_internal && verify_frontend && verify_backend_recommendation; then
     save_images
+    cleanup_service_images be "$BE_IMAGE"
     echo "Backend deployed; frontend image and DB volume retained."
 else
     export BE_IMAGE=$previous

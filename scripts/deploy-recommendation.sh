@@ -15,6 +15,7 @@ trap 'docker logout 578631215504.dkr.ecr.ap-southeast-2.amazonaws.com >/dev/null
 if "${compose[@]}" up -d --no-deps --pull never --wait --wait-timeout 120 recommendation &&
     verify_internal && verify_frontend && python3 scripts/verify-edge.py; then
     save_images
+    cleanup_service_images recommendation "$RECOMMENDATION_IMAGE"
     echo "Recommendation deployed; FE/BE images and DB volume retained."
 else
     export RECOMMENDATION_IMAGE=$previous
