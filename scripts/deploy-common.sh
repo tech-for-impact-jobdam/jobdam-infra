@@ -213,8 +213,12 @@ backup_app_db() (
     # Root password on stdin only; --databases adds CREATE DATABASE/USE for restore.
     if ! "${compose[@]}" exec -T db sh -c \
         'IFS= read -r MYSQL_PWD; export MYSQL_PWD; exec mysqldump --protocol=SOCKET -u root --single-transaction --routines --triggers --databases jobdam' \
-        < secrets/mysql-root-password > "$pending" || [[ ! -s "$pending" ]]; then
+        < secrets/mysql-root-password > "$pending"; then
         echo "MySQL backup failed; deployment stopped before migration." >&2
+        exit 1
+    fi
+    if [[ ! -s "$pending" ]]; then
+        echo "MySQL backup is empty; deployment stopped before migration." >&2
         exit 1
     fi
     chmod 600 "$pending" || exit 1

@@ -62,8 +62,11 @@ else
         if [[ -f "$backup/$file" ]]; then cp "$backup/$file" "$file"; else rm -f -- "$file"; fi
     done
     # The previous release may still verify HTTP rather than HTTPS.
+    # Sourcing never removes functions, so drop this release's helpers first:
+    # an older restored deploy-common.sh has no app DB override (and the file
+    # was just removed), while a restored newer-or-equal one redefines them.
+    unset -f select_compose app_db_configured
     source scripts/deploy-common.sh
-    # Older releases have no app DB override; keep it when the restored one does.
     if declare -F select_compose >/dev/null; then select_compose compose; fi
     if [[ -f systemd/jobdam-tls-renew.service && -f systemd/jobdam-tls-renew.timer ]]; then
         install -m 644 systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer /etc/systemd/system/
