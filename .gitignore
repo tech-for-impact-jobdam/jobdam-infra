@@ -1,4 +1,6 @@
 .images.env
+.managed-image-ids
+.managed-image-ids.tmp
 .frontend.env
 secrets/
 letsencrypt/
