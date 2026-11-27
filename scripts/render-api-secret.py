@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fetch the external Dev API key without emitting credentials."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,12 +11,12 @@ import tempfile
 PARAMETER = "/jobdam/dev/nginx/api-key"
 
 
-def atomic_write(path, value):
+def atomic_write(path, value, mode=0o600):
     fd, temporary = tempfile.mkstemp(prefix=".pending-", dir=path.parent)
     try:
         with os.fdopen(fd, "w") as handle:
             handle.write(value)
-        os.chmod(temporary, 0o600)
+        os.chmod(temporary, mode)
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
@@ -46,6 +47,8 @@ def sync_secret(directory=Path("secrets")):
     if not key_file.exists():
         atomic_write(key_file, value + "\n")
     os.chmod(key_file, 0o600)
+    # The non-root BE reads only the digest via a read-only Compose secret.
+    atomic_write(directory / "dev-api-key.sha256", hashlib.sha256(value.encode()).hexdigest() + "\n", 0o444)
 
 
 if __name__ == "__main__":
