@@ -8,11 +8,13 @@ source "$staged/scripts/deploy-common.sh"
 load_images
 
 sync_mysql_root_secret
+sync_mysql_app_secrets
+select_compose compose
 python3 "$staged/scripts/render-api-secret.py"
 test -s letsencrypt/live/jobdam-dev/fullchain.pem
 test -s letsencrypt/live/jobdam-dev/privkey.pem
 
-files=(compose.dev.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-recommendation.sh scripts/deploy-common.sh scripts/cleanup_dev_images.py
+files=(compose.dev.yaml compose.dev-db.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-recommendation.sh scripts/deploy-common.sh scripts/cleanup_dev_images.py
     scripts/render-api-secret.py scripts/verify-edge.py scripts/tls-common.sh scripts/renew-dev-tls.sh
     systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer)
 mkdir -p systemd
@@ -26,7 +28,7 @@ for file in "${files[@]}"; do
     if [[ -f "$file" ]]; then cp --parents "$file" "$backup"; fi
 done
 for file in "$staged"/scripts/*.sh; do bash -n "$file"; done
-staged_compose=(docker compose -p jobdam-dev -f "$staged/compose.dev.yaml")
+select_compose staged_compose "$staged"
 "${staged_compose[@]}" config --quiet
 ecr_login
 maintain_dev_images record
@@ -43,6 +45,8 @@ apply() {
         "${compose[@]}" exec -T nginx nginx -t &&
         "${compose[@]}" exec -T nginx nginx -s reload &&
         verify_frontend && verify_internal &&
+        # Infra does not change the BE image, so no migration runs here.
+        { ! app_db_configured || verify_backend_db; } &&
         python3 scripts/verify-edge.py &&
         install -m 644 systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer /etc/systemd/system/ &&
         systemctl daemon-reload &&
@@ -53,13 +57,19 @@ if copy_files && apply; then
     save_images
     maintain_dev_images clean
     echo "Infra applied. FE/BE/recommendation images retained; MySQL is healthy; internal links verified."
+    app_db_configured || echo "App DB accounts not configured yet; backend runs without DB credentials."
 else
     echo "Infra verification failed. Restoring previous configuration files." >&2
     for file in "${files[@]}"; do
         if [[ -f "$backup/$file" ]]; then cp "$backup/$file" "$file"; else rm -f -- "$file"; fi
     done
     # The previous release may still verify HTTP rather than HTTPS.
+    # Sourcing never removes functions, so drop this release's helpers first:
+    # an older restored deploy-common.sh has no app DB override (and the file
+    # was just removed), while a restored newer-or-equal one redefines them.
+    unset -f select_compose app_db_configured
     source scripts/deploy-common.sh
+    if declare -F select_compose >/dev/null; then select_compose compose; fi
     if [[ -f systemd/jobdam-tls-renew.service && -f systemd/jobdam-tls-renew.timer ]]; then
         install -m 644 systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer /etc/systemd/system/
         systemctl daemon-reload

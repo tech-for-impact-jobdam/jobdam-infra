@@ -97,6 +97,139 @@ sync_mysql_root_secret() (
     echo "MySQL root credential loaded from Parameter Store and verified."
 )
 
+# App DB accounts (jobdam_app, jobdam_migrator) are created once by
+# scripts/bootstrap-mysql-app-accounts.sh. Until then both Parameters are absent
+# and deployments keep the previous behaviour: no DB variables, no migration.
+app_db_configured() {
+    [[ -f secrets/mysql-app-password && -f secrets/mysql-migrator-password ]]
+}
+
+# select_compose <array name> [directory]: base stack, plus compose.dev-db.yaml
+# (backend DB credentials and the one-off migrate service) once the app account
+# copies exist. Keeping them in an override means the base file never refers to
+# secret files that do not exist yet.
+select_compose() {
+    local -n selected=$1
+    local prefix=${2:+$2/}
+    selected=(docker compose -p jobdam-dev -f "${prefix}compose.dev.yaml")
+    if app_db_configured; then
+        selected+=(-f "${prefix}compose.dev-db.yaml")
+    fi
+}
+
+sync_mysql_app_secrets() (
+    # Same rules as the root secret: Parameter Store is the source, an existing
+    # copy is never overwritten, and DB authentication is checked when possible.
+    set +x
+    set -euo pipefail
+    umask 077
+    install -d -m 700 secrets || exit 1
+    local work account missing=() container
+    local accounts=(app migrator)
+    work=$(mktemp -d secrets/.mysql-app.XXXXXX) || exit 1
+    trap 'rm -rf -- "$work"' EXIT
+    for account in "${accounts[@]}"; do
+        if aws ssm get-parameter --region ap-southeast-2 \
+            --name "/jobdam/dev/mysql/$account-password" --with-decryption \
+            --query "Parameter.Type == 'SecureString' && Parameter.Value || ''" \
+            --output text > "$work/$account" 2> "$work/error"; then
+            continue
+        fi
+        if grep -q ParameterNotFound "$work/error"; then
+            missing+=("$account")
+            rm -f -- "$work/$account"
+        else
+            echo "Cannot retrieve MySQL $account SecureString; deployment stopped." >&2
+            exit 1
+        fi
+    done
+    if (( ${#missing[@]} == ${#accounts[@]} )); then
+        if [[ -e secrets/mysql-app-password || -e secrets/mysql-migrator-password ]]; then
+            echo "MySQL app Parameters are missing but local copies exist; deployment stopped." >&2
+            exit 1
+        fi
+        echo "WARNING: App DB accounts are not configured (run bootstrap-mysql-app-accounts.sh once)." \
+            "Backend runs without DB credentials and migrations are skipped." >&2
+        exit 0
+    fi
+    if (( ${#missing[@]} > 0 )); then
+        echo "MySQL ${missing[*]} Parameter is missing while the other exists; deployment stopped." >&2
+        exit 1
+    fi
+    for account in "${accounts[@]}"; do
+        if [[ "$(wc -c < "$work/$account")" -ne 65 ]] || ! LC_ALL=C grep -Eq '^[0-9a-f]{64}$' "$work/$account"; then
+            echo "Invalid MySQL $account SecureString; deployment stopped." >&2
+            exit 1
+        fi
+        if [[ -e "secrets/mysql-$account-password" ]] && ! cmp -s "$work/$account" "secrets/mysql-$account-password"; then
+            echo "Parameter Store and local MySQL $account secret differ. Explicit password rotation is required." >&2
+            exit 1
+        fi
+    done
+    container=$(docker ps -q --filter label=com.docker.compose.project=jobdam-dev \
+        --filter label=com.docker.compose.service=db) || exit 1
+    if [[ -n "$container" ]]; then
+        for account in "${accounts[@]}"; do
+            # '%' accounts also match 127.0.0.1 inside the DB container.
+            # Password travels over stdin; only the account name is an argument.
+            if ! docker exec -i "$container" sh -c \
+                'IFS= read -r MYSQL_PWD; export MYSQL_PWD; exec mysql --protocol=TCP -h 127.0.0.1 -u "$1" --connect-timeout=3 -Nse "SELECT 1" jobdam' \
+                sh "jobdam_$account" < "$work/$account" > /dev/null; then
+                echo "MySQL rejected the stored jobdam_$account credential; deployment stopped." >&2
+                exit 1
+            fi
+        done
+    fi
+    # Install only after both values passed every check.
+    for account in "${accounts[@]}"; do
+        if [[ ! -e "secrets/mysql-$account-password" ]]; then
+            chmod 444 "$work/$account" || exit 1
+            mv "$work/$account" "secrets/mysql-$account-password" || exit 1
+        fi
+        # 0444 like the root copy: Compose file secrets are plain bind mounts that
+        # keep host ownership, and backend/migrate run as the image's non-root
+        # `node` user. Host users cannot reach the file: secrets/ itself is 0700.
+        chmod 444 "secrets/mysql-$account-password" || exit 1
+    done
+    echo "MySQL app and migrator credentials loaded from Parameter Store and verified."
+)
+
+# backup_app_db <label>: root mysqldump of the jobdam DB before a migration.
+# Prints the backup path on stdout; keeps the newest 10 backups.
+backup_app_db() (
+    set +x
+    set -euo pipefail
+    umask 077
+    local label=$1 available target pending old
+    install -d -m 700 backups || exit 1
+    available=$(df --output=avail -k backups | tail -n 1 | tr -d ' ')
+    if (( available < 524288 )); then
+        echo "Less than 512 MiB free for the DB backup; deployment stopped before migration." >&2
+        exit 1
+    fi
+    target="backups/jobdam-$(date -u +%Y%m%dT%H%M%SZ)-$label.sql"
+    pending=$(mktemp backups/.jobdam-backup.XXXXXX) || exit 1
+    trap 'rm -f -- "$pending"' EXIT
+    # Root password on stdin only; --databases adds CREATE DATABASE/USE for restore.
+    if ! "${compose[@]}" exec -T db sh -c \
+        'IFS= read -r MYSQL_PWD; export MYSQL_PWD; exec mysqldump --protocol=SOCKET -u root --single-transaction --routines --triggers --databases jobdam' \
+        < secrets/mysql-root-password > "$pending"; then
+        echo "MySQL backup failed; deployment stopped before migration." >&2
+        exit 1
+    fi
+    if [[ ! -s "$pending" ]]; then
+        echo "MySQL backup is empty; deployment stopped before migration." >&2
+        exit 1
+    fi
+    chmod 600 "$pending" || exit 1
+    mv "$pending" "$target" || exit 1
+    # Names start with a UTC timestamp, so reverse name order is newest first.
+    while IFS= read -r old; do
+        rm -f -- "$old"
+    done < <(find backups -maxdepth 1 -name 'jobdam-*.sql' -type f | sort -r | tail -n +11)
+    printf '%s\n' "$target"
+)
+
 validate_image() {
     local service=$1 image=$2
     [[ "$image" =~ ^578631215504\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com/jobdam-${service}:[0-9a-f]{40}$ ]]
@@ -211,6 +344,17 @@ verify_recommendation() {
           const body = await r.json();
           if (r.status !== 200 || body.status !== "ok" || body.service !== "jobdam-recommendation") process.exit(1);
           console.log("BE -> recommendation internal HTTP verified:", JSON.stringify(body));
+        }).catch(() => process.exit(1));
+    '
+}
+
+verify_backend_db() {
+    "${compose[@]}" exec -T backend node -e '
+      fetch("http://127.0.0.1:4000/api/health/db", {signal: AbortSignal.timeout(8000)})
+        .then(async r => {
+          const body = await r.json();
+          if (r.status !== 200 || body.status !== "ok" || body.service !== "jobdam-be" || body.db !== "ok") process.exit(1);
+          console.log("BE DB health API verified with the app account:", JSON.stringify(body));
         }).catch(() => process.exit(1));
     '
 }

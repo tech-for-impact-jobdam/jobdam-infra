@@ -1,0 +1,14 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CreateMySQLAppAccountParametersOnce",
+      "Effect": "Allow",
+      "Action": "ssm:PutParameter",
+      "Resource": [
+        "arn:aws:ssm:ap-southeast-2:578631215504:parameter/jobdam/dev/mysql/app-password",
+        "arn:aws:ssm:ap-southeast-2:578631215504:parameter/jobdam/dev/mysql/migrator-password"
+      ]
+    }
+  ]
+}
