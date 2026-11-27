@@ -48,6 +48,7 @@ load_images() {
     load_frontend_env
 }
 sync_mysql_root_secret() { :; }
+maintain_dev_images() { :; }
 ecr_login() { :; }
 verify_frontend() { :; }
 verify_internal() { [[ "$BE_BASE_URL" != http://unreachable:4000/api ]]; }

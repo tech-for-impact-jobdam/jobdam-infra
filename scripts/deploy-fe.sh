@@ -14,11 +14,13 @@ export BE_BASE_URL="${2-$BE_BASE_URL}"
 validate_be_url "$BE_BASE_URL" || { echo "Invalid BE_BASE_URL" >&2; exit 1; }
 ecr_login
 trap 'docker logout 578631215504.dkr.ecr.ap-southeast-2.amazonaws.com >/dev/null 2>&1 || true' EXIT
+maintain_dev_images record
 "${compose[@]}" pull frontend
 if "${compose[@]}" up -d --no-deps --pull never frontend &&
     "${compose[@]}" exec -T nginx nginx -s reload &&
     verify_frontend && verify_internal; then
     save_images
+    maintain_dev_images clean
     echo "Frontend image and runtime configuration deployed; backend and DB retained."
 else
     export FE_IMAGE=$previous

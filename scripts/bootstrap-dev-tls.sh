@@ -14,6 +14,7 @@ if [[ -s letsencrypt/live/jobdam-dev/fullchain.pem ]]; then
 fi
 install -d -m 700 letsencrypt acme/logs
 install -d -m 755 acme/webroot
+python3 "$staged/scripts/cleanup_dev_images.py" record "$certbot_image"
 docker pull "$certbot_image"
 backup=$(mktemp -d)
 cp nginx/default.conf "$backup/default.conf"

@@ -14,7 +14,7 @@ python3 "$staged/scripts/render-api-secret.py"
 test -s letsencrypt/live/jobdam-dev/fullchain.pem
 test -s letsencrypt/live/jobdam-dev/privkey.pem
 
-files=(compose.dev.yaml compose.dev-db.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-recommendation.sh scripts/deploy-common.sh
+files=(compose.dev.yaml compose.dev-db.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-recommendation.sh scripts/deploy-common.sh scripts/cleanup_dev_images.py
     scripts/render-api-secret.py scripts/verify-edge.py scripts/tls-common.sh scripts/renew-dev-tls.sh
     systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer)
 mkdir -p systemd
@@ -31,6 +31,7 @@ for file in "$staged"/scripts/*.sh; do bash -n "$file"; done
 select_compose staged_compose "$staged"
 "${staged_compose[@]}" config --quiet
 ecr_login
+maintain_dev_images record
 "${staged_compose[@]}" pull backend db recommendation
 "${staged_compose[@]}" run --rm --no-deps --pull never -T nginx nginx -t
 
@@ -54,6 +55,7 @@ apply() {
 
 if copy_files && apply; then
     save_images
+    maintain_dev_images clean
     echo "Infra applied. FE/BE/recommendation images retained; MySQL is healthy; internal links verified."
     app_db_configured || echo "App DB accounts not configured yet; backend runs without DB credentials."
 else

@@ -12,6 +12,8 @@ on:
       - scripts/deploy-be.sh
       - scripts/deploy-recommendation.sh
       - scripts/deploy-common.sh
+      - scripts/cleanup_dev_images.py
+      - tests/test_cleanup_dev_images.py
       - tests/mysql-root-secret.sh
       - tests/mysql-app-secret.sh
       - tests/be-deploy-migration.sh
@@ -90,6 +92,7 @@ jobs:
               "scripts/deploy-be.sh",
               "scripts/deploy-recommendation.sh",
               "scripts/deploy-common.sh",
+              "scripts/cleanup_dev_images.py",
               "scripts/apply-dev-infra.sh",
               "scripts/render-api-secret.py",
               "scripts/verify-edge.py",

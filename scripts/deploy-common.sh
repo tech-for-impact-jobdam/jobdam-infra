@@ -235,6 +235,13 @@ validate_image() {
     [[ "$image" =~ ^578631215504\.dkr\.ecr\.ap-southeast-2\.amazonaws\.com/jobdam-${service}:[0-9a-f]{40}$ ]]
 }
 
+maintain_dev_images() {
+    local directory certbot_image
+    directory=$(dirname "${BASH_SOURCE[0]}")
+    source "$directory/tls-common.sh"
+    python3 "$directory/cleanup_dev_images.py" "$1" "$certbot_image"
+}
+
 load_images() {
     local key value container service
     FE_IMAGE= BE_IMAGE=
