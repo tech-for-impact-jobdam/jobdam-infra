@@ -23,7 +23,7 @@
 
 ## API 키 보관과 주입
 
-팀원은 [dev Swagger UI](https://jobdam-api-dev.duckdns.org/docs)의 **Authorize → devApiKey**에 기존 dev 키를 입력해 API를 호출한다. Nginx가 키를 확인한 다음 BE로 전달하는 요청에서 이 헤더를 제거한다. API의 사용자 세션 쿠키와 Authorization 헤더는 BE로 전달한다.
+팀원은 [dev Swagger UI](https://jobdam-api-dev.duckdns.org/docs)의 **Authorize → devApiKey**에 기존 dev 키를 입력해 API를 호출한다. Nginx는 키를 확인한 뒤 NestJS의 `/api/`와 `/v1/` 요청에 키 헤더와 사용자 쿠키를 전달한다. 인증 경로는 API 도메인의 `/v1/auth/...`에서 시작한다.
 
 최초 적용 시 `SWAGGER_ENABLED`를 지원하는 BE 이미지를 dev에 먼저 배포하고 이 infra 변경을 적용한다. infra 검증은 키 없이 문서를 읽을 수 있는지, 실제 헬스체크가 키 유무에 따라 200 또는 401을 반환하는지 확인한다.
 
@@ -34,7 +34,7 @@ infra 배포의 `render-api-secret.py`가 EC2 역할로 값을 조회한다. 64�
 - `/opt/jobdam/secrets/dev-api-key`: 검증용 사본. root만 읽는 0600.
 - `/opt/jobdam/secrets/nginx/dev-api-key.map`: Nginx가 읽는 키 검사 규칙. 파일 0600, 디렉터리 0700.
 
-Nginx에는 `secrets/nginx` 디렉터리만 읽기 전용으로 연결한다. 키는 EC2의 FE·BE·recommendation 컨테이너로 전달하지 않으며 BE나 recommendation으로 프록시할 때 해당 헤더를 제거한다. Nginx의 문자열 map은 대소문자를 구분하지 않으므로 고정 형식의 키를 대소문자 구분 정규식으로 검사한다.
+BE는 기존 키에서 계산한 SHA-256 값을 `DEV_API_KEY_SHA256_FILE`로 읽어 테스트 번호 요청을 검증한다. Nginx는 공개 문서와 FE·recommendation으로 보내는 요청에서 키 헤더를 제거한다. 배포 FE는 개발자 키 없이 BE를 내부 호출한다.
 
 조회 실패·형식 오류·기존 키와 불일치하면 배포를 중단한다. Parameter만 바꾸는 것은 지원하는 키 교체 절차가 아니다. 교체 시 개발자 환경변수와 Nginx 실행 사본을 함께 전환하는 절차를 별도로 수행한다.
 

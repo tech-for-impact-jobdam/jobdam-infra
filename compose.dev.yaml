@@ -12,11 +12,14 @@ services:
     environment:
       NODE_ENV: production
       SWAGGER_ENABLED: "true"
+      JOBDAM_DEPLOY_ENV: dev
+      DEV_API_KEY_SHA256_FILE: /run/secrets/dev_api_key_sha256
       PORT: "4000"
       DB_HOST: db
       DB_PORT: "3306"
       RECOMMENDATION_BASE_URL: http://recommendation:8000
     networks: [app, database, recommendation]
+    secrets: [dev_api_key_sha256]
     healthcheck:
       test: ["CMD", "node", "-e", 'fetch("http://127.0.0.1:4000/api/health", {signal: AbortSignal.timeout(3000)}).then(async r => {const b = await r.json(); if (r.status !== 200 || b.status !== "ok" || b.service !== "jobdam-be") process.exit(1)}).catch(() => process.exit(1))']
       interval: 10s
@@ -82,5 +85,7 @@ volumes:
     name: jobdam-dev-mysql-data
 
 secrets:
+  dev_api_key_sha256:
+    file: /opt/jobdam/secrets/dev-api-key.sha256
   mysql_root_password:
     file: /opt/jobdam/secrets/mysql-root-password

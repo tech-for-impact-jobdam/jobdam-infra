@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -26,6 +27,7 @@ class ApiSecretTest(unittest.TestCase):
                 module.sync_secret(directory)
                 module.sync_secret(directory)
             self.assertEqual((directory / "dev-api-key").read_text(), "a" * 64 + "\n")
+            self.assertEqual((directory / "dev-api-key.sha256").read_text(), hashlib.sha256(b"a" * 64).hexdigest() + "\n")
             self.assertEqual((directory / "nginx/dev-api-key.map").read_text(), '"~^' + "a" * 64 + '$" 1;\n')
 
     def test_failure_cannot_replace_live_files(self):

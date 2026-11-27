@@ -32,6 +32,7 @@ def verify():
     assert request(API, "/api/health", tls=False)[0] == 403, "HTTP API denied"
     for headers in ({}, {"X-Dev-Api-Key": "wrong"}, {"X-Dev-Api-Key": key.upper()}):
         assert request(API, "/api/health", headers)[0] == 401, "Invalid/missing key denied"
+        assert request(API, "/v1/auth/session", headers)[0] == 401, "Versioned API requires dev key"
     status, body, _ = request(API, "/api/health", {"X-Dev-Api-Key": key})
     assert status == 200 and json.loads(body) == {"status": "ok", "service": "jobdam-be"}, "Valid API key"
     assert request(API, "/recommendation/health", tls=False)[0] == 403, "HTTP recommendation denied"
