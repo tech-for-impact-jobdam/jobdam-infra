@@ -39,6 +39,8 @@ def sync(directory=Path("secrets")):
     if result.returncode:
         raise RuntimeError("Cannot read dev auth parameters with the EC2 role.")
     values = {p["Name"]: p["Value"] for p in json.loads(result.stdout)["Parameters"]}
+    sender = "/jobdam/dev/solapi/sender"
+    values[sender] = values.get(sender, "").strip()
     for name, pattern in PARAMETERS.items():
         if not re.fullmatch(pattern, values.get(name, "")):
             raise ValueError(f"Missing or invalid parameter: {name}")
