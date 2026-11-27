@@ -35,7 +35,7 @@ flowchart LR
 
 `backend`, `db`는 Docker 내부 DNS 이름이다. 브라우저나 개발자 PC에서는 해석되지 않는다. 컨테이너 안의 `localhost`는 그 컨테이너 자신이므로 다른 서비스를 부를 때 사용하지 않는다.
 
-BE·recommendation·DB에는 호스트 포트를 연결하지 않는다. Nginx만 80·443을 공개하고, API 도메인의 `/api/`와 `/recommendation/` 요청은 개발용 키를 확인한 뒤 해당 서비스로 전달한다. 키가 없거나 틀리면 401, API의 HTTP 요청은 403이며 나머지 API 도메인 경로는 404다. IP 직접 접근과 알 수 없는 호스트는 거부한다. 인증서·키 관리와 검증은 [HTTPS 운영 안내](dev-https.md)를 따른다.
+BE·recommendation·DB에는 호스트 포트를 연결하지 않는다. Nginx만 80·443을 공개한다. API 도메인에서 Swagger 문서는 공개하고 `/recommendation/`은 추천 서비스로 보낸다. 나머지 HTTPS 요청은 개발용 키를 검사해 경로 그대로 BE에 전달한다. 보호된 경로에 키가 없거나 틀리면 401, API의 일반 HTTP 호출은 403이다. 인증서·키 관리와 검증은 [HTTPS 운영 안내](dev-https.md)를 따른다.
 
 ## FE에서 BE 호출
 
