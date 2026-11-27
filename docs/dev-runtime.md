@@ -219,3 +219,7 @@ DB는 앱 계정·마이그레이션·`/api/health/db`까지 준비됐다. 업�
 - [Docker Compose secrets](https://docs.docker.com/compose/how-tos/use-secrets/)
 - [Docker Compose 네트워크](https://docs.docker.com/compose/how-tos/networking/)
 - [Parameter Store SecureString](https://docs.aws.amazon.com/systems-manager/latest/userguide/secure-string-parameter-kms-encryption.html)
+
+## dev BE 문자 인증 설정
+
+인프라 적용과 BE 배포 시 EC2 역할이 Parameter Store의 `/jobdam/dev/auth/{otp-key,replay-key}`와 `/jobdam/dev/solapi/{api-key,api-secret,sender}`를 읽는다. 네 키는 BE 전용 읽기 전용 디렉터리에 마운트하고, 등록 발신번호만 `SOLAPI_SENDER`로 주입한다. 값을 바꾼 뒤에는 Apply dev infrastructure 또는 BE 배포를 실행한다. 마이그레이션 서비스는 `JOBDAM_DEPLOY_ENV=dev`로 실행해 인증 기능이 있는 이미지에서 예약 테스트 계정도 준비한다.

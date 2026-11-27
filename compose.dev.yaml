@@ -14,12 +14,19 @@ services:
       SWAGGER_ENABLED: "true"
       JOBDAM_DEPLOY_ENV: dev
       DEV_API_KEY_SHA256_FILE: /run/secrets/dev_api_key_sha256
+      AUTH_OTP_KEY_FILE: /run/jobdam-auth/otp-key
+      AUTH_REPLAY_KEY_FILE: /run/jobdam-auth/replay-key
+      SOLAPI_API_KEY_FILE: /run/jobdam-auth/api-key
+      SOLAPI_API_SECRET_FILE: /run/jobdam-auth/api-secret
       PORT: "4000"
       DB_HOST: db
       DB_PORT: "3306"
       RECOMMENDATION_BASE_URL: http://recommendation:8000
     networks: [app, database, recommendation]
     secrets: [dev_api_key_sha256]
+    env_file: /opt/jobdam/secrets/solapi-sender.env
+    volumes:
+      - /opt/jobdam/secrets/backend-auth:/run/jobdam-auth:ro
     healthcheck:
       test: ["CMD", "node", "-e", 'fetch("http://127.0.0.1:4000/api/health", {signal: AbortSignal.timeout(3000)}).then(async r => {const b = await r.json(); if (r.status !== 200 || b.status !== "ok" || b.service !== "jobdam-be") process.exit(1)}).catch(() => process.exit(1))']
       interval: 10s
