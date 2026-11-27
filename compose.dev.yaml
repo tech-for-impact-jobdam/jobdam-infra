@@ -11,6 +11,7 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      SWAGGER_ENABLED: "true"
       PORT: "4000"
       DB_HOST: db
       DB_PORT: "3306"
