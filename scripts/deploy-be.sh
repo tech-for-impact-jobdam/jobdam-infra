@@ -5,6 +5,7 @@ exec 9>.deploy-fe.lock
 flock -w 60 9
 source scripts/deploy-common.sh
 load_images
+python3 scripts/render-backend-auth.py
 sync_mysql_root_secret
 sync_mysql_app_secrets
 select_compose compose

@@ -20,6 +20,7 @@ services:
     command: ["node", "dist/db/migrate.js"]
     environment:
       NODE_ENV: production
+      JOBDAM_DEPLOY_ENV: dev
       DB_HOST: db
       DB_PORT: "3306"
       DB_NAME: jobdam

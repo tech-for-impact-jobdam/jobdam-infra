@@ -32,6 +32,7 @@ broken=$registry/jobdam-be:cccccccccccccccccccccccccccccccccccccccc
 printf 'FE_IMAGE=%s/jobdam-fe:%s\nBE_IMAGE=%s\n' "$registry" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa "$old" > .images.env
 printf 'BE_BASE_URL=http://backend:4000/api\n' > .frontend.env
 cp "$repo/scripts/deploy-be.sh" scripts/deploy-be.sh
+printf '# Auth parameters are covered in test_backend_auth.py\n' > scripts/render-backend-auth.py
 cat > scripts/deploy-common.sh <<'MOCK'
 source "$REAL_COMMON"
 sync_mysql_root_secret() { :; }
