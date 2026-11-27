@@ -31,6 +31,7 @@ def verify():
     assert status == 308 and headers["Location"] == f"https://{FE}/?check=1", "FE redirect"
     assert request(API, "/api/health", tls=False)[0] == 403, "HTTP API denied"
     for headers in ({}, {"X-Dev-Api-Key": "wrong"}, {"X-Dev-Api-Key": key.upper()}):
+        assert request(API, "/", headers)[0] == 401, "Default backend route requires dev key"
         assert request(API, "/api/health", headers)[0] == 401, "Invalid/missing key denied"
         assert request(API, "/v1/auth/session", headers)[0] == 401, "Versioned API requires dev key"
     status, body, _ = request(API, "/api/health", {"X-Dev-Api-Key": key})
@@ -48,7 +49,12 @@ def verify():
     assert "/api/health" in spec["paths"], "Health operation documented"
     assert spec["components"]["securitySchemes"]["devApiKey"]["name"] == "X-Dev-Api-Key", "Dev key header"
     assert spec["security"] == [{"devApiKey": []}], "Dev key required"
-    for path in ("/", "/recommendation", "/recommendation/docs", "/recommendation/openapi.json", "/recommendation/unknown", "/api", "/docs/unknown"):
+    assert request(API, "/", {"X-Dev-Api-Key": key})[0] == 200, "NestJS root reachable without a path prefix"
+    probe = "/edge-routing-check/missing"
+    assert request(API, probe)[0] == 401, "New backend paths require a key"
+    status, body, _ = request(API, probe, {"X-Dev-Api-Key": key})
+    assert status == 404 and json.loads(body).get("message") == f"Cannot GET {probe}", "NestJS handles unknown paths"
+    for path in ("/recommendation", "/recommendation/docs", "/recommendation/openapi.json", "/recommendation/unknown"):
         assert request(API, path, {"X-Dev-Api-Key": key})[0] == 404, f"Unknown API route: {path}"
     assert request(FE, "/api/health")[0] == 404, "FE cannot proxy BE without a key"
     assert request(FE, "/recommendation/health")[0] == 404, "FE cannot proxy recommendation without a key"

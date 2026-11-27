@@ -13,17 +13,18 @@
 | API 도메인의 HTTP | 403. 키가 있는 요청은 처음부터 HTTPS 사용 |
 | `https://jobdam-api-dev.duckdns.org/recommendation/health` | 정상 `X-Dev-Api-Key`가 있으면 FastAPI 응답 200. 키 없음·오답은 401 |
 | `/docs`, Swagger UI 정적 파일, `/docs-json`, `/docs-yaml` | HTTPS에서 키 없이 문서 열람 |
-| `/recommendation`, `/` 등 | 404. recommendation은 `/health`만 제공 |
+| `/recommendation` | 404. 추천 서비스는 `/recommendation/` 아래에서 호출 |
+| 그 밖의 HTTPS 경로(예: `/`) | 키를 확인한 뒤 경로와 쿼리를 그대로 NestJS에 전달. 미등록 경로는 BE가 404 반환 |
 | 등록되지 않은 Host·IP 직접 접근 | HTTP 연결 종료, 알 수 없는 TLS SNI의 핸드셰이크 거부 |
 | 두 도메인의 `/.well-known/acme-challenge/` HTTP 경로 | 인증기관의 도메인 검증 파일만 제공 |
 
-정상 API 도메인을 Host/SNI로 지정해 IP에 직접 연결해도 `/api/`와 `/recommendation/`는 같은 키 검사를 거친다. 이 키는 개발자용 외부 입구를 제한하며 사용자 인증·권한 검사를 대신하지 않는다. BE·recommendation·DB 컨테이너 포트는 호스트에 공개하지 않는다. Dev Next.js→BE는 `http://backend:4000/api`, BE→recommendation은 `http://recommendation:8000` 내부 주소를 사용하므로 Nginx용 키가 필요 없다.
+정상 API 도메인을 Host/SNI로 지정해 IP에 직접 연결해도 보호된 경로는 같은 키 검사를 거친다. 이 키는 개발자용 외부 입구를 제한하며 사용자 인증·권한 검사를 대신하지 않는다. BE·recommendation·DB 컨테이너 포트는 호스트에 공개하지 않는다. Dev Next.js→BE는 `http://backend:4000/api`, BE→recommendation은 `http://recommendation:8000` 내부 주소를 사용하므로 Nginx용 키가 필요 없다.
 
 보안 그룹에는 443/TCP 인터넷 접근을 추가했다. 기존 80/TCP 및 특정 IP의 SSH 22 규칙은 유지한다. DNS·보안 그룹·EIP는 이 Compose workflow가 자동 생성하는 리소스가 아니다.
 
 ## API 키 보관과 주입
 
-팀원은 [dev Swagger UI](https://jobdam-api-dev.duckdns.org/docs)의 **Authorize → devApiKey**에 기존 dev 키를 입력해 API를 호출한다. Nginx는 키를 확인한 뒤 NestJS의 `/api/`와 `/v1/` 요청에 키 헤더와 사용자 쿠키를 전달한다. 인증 경로는 API 도메인의 `/v1/auth/...`에서 시작한다.
+팀원은 [dev Swagger UI](https://jobdam-api-dev.duckdns.org/docs)의 **Authorize → devApiKey**에 기존 dev 키를 입력해 API를 호출한다. 공개 문서와 추천 경로를 제외한 요청은 NestJS가 받는다. Nginx는 검증된 키 헤더와 사용자 쿠키를 BE에 전달한다. BE에 새 경로를 추가할 때 Nginx 설정을 바꿀 필요가 없다.
 
 최초 적용 시 `SWAGGER_ENABLED`를 지원하는 BE 이미지를 dev에 먼저 배포하고 이 infra 변경을 적용한다. infra 검증은 키 없이 문서를 읽을 수 있는지, 실제 헬스체크가 키 유무에 따라 200 또는 401을 반환하는지 확인한다.
 
