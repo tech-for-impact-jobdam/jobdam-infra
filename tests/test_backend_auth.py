@@ -20,7 +20,7 @@ class BackendAuthTest(unittest.TestCase):
             "/jobdam/dev/auth/replay-key": "b" * 64,
             "/jobdam/dev/solapi/api-key": "test-key",
             "/jobdam/dev/solapi/api-secret": "test-secret",
-            "/jobdam/dev/solapi/sender": "01000000000",
+            "/jobdam/dev/solapi/sender": " 01000000000\r\n",
         }
 
         def sync(directory):
