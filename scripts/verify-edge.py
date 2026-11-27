@@ -39,7 +39,15 @@ def verify():
         assert request(API, "/recommendation/health", headers)[0] == 401, "Invalid/missing recommendation key denied"
     status, body, _ = request(API, "/recommendation/health", {"X-Dev-Api-Key": key})
     assert status == 200 and json.loads(body) == {"status": "ok", "service": "jobdam-recommendation"}, "Valid recommendation API key"
-    for path in ("/", "/recommendation", "/recommendation/docs", "/recommendation/openapi.json", "/recommendation/unknown", "/api", "/docs"):
+    for path in ("/docs", "/docs/swagger-ui.css", "/docs/swagger-ui-bundle.js", "/docs/swagger-ui-init.js", "/docs/swagger-ui-standalone-preset.js", "/docs-yaml"):
+        assert request(API, path)[0] == 200, f"Public Swagger resource: {path}"
+    status, body, _ = request(API, "/docs-json")
+    assert status == 200, "Public OpenAPI document"
+    spec = json.loads(body)
+    assert "/api/health" in spec["paths"], "Health operation documented"
+    assert spec["components"]["securitySchemes"]["devApiKey"]["name"] == "X-Dev-Api-Key", "Dev key header"
+    assert spec["security"] == [{"devApiKey": []}], "Dev key required"
+    for path in ("/", "/recommendation", "/recommendation/docs", "/recommendation/openapi.json", "/recommendation/unknown", "/api", "/docs/unknown"):
         assert request(API, path, {"X-Dev-Api-Key": key})[0] == 404, f"Unknown API route: {path}"
     assert request(FE, "/api/health")[0] == 404, "FE cannot proxy BE without a key"
     assert request(FE, "/recommendation/health")[0] == 404, "FE cannot proxy recommendation without a key"

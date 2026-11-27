@@ -12,7 +12,8 @@
 | API 경로의 키 없음·오답 | 401 |
 | API 도메인의 HTTP | 403. 키가 있는 요청은 처음부터 HTTPS 사용 |
 | `https://jobdam-api-dev.duckdns.org/recommendation/health` | 정상 `X-Dev-Api-Key`가 있으면 FastAPI 응답 200. 키 없음·오답은 401 |
-| `/recommendation`, `/docs`, `/` 등 | 404. recommendation은 `/health`만 제공 |
+| `/docs`, Swagger UI 정적 파일, `/docs-json`, `/docs-yaml` | HTTPS에서 키 없이 문서 열람 |
+| `/recommendation`, `/` 등 | 404. recommendation은 `/health`만 제공 |
 | 등록되지 않은 Host·IP 직접 접근 | HTTP 연결 종료, 알 수 없는 TLS SNI의 핸드셰이크 거부 |
 | 두 도메인의 `/.well-known/acme-challenge/` HTTP 경로 | 인증기관의 도메인 검증 파일만 제공 |
 
@@ -21,6 +22,10 @@
 보안 그룹에는 443/TCP 인터넷 접근을 추가했다. 기존 80/TCP 및 특정 IP의 SSH 22 규칙은 유지한다. DNS·보안 그룹·EIP는 이 Compose workflow가 자동 생성하는 리소스가 아니다.
 
 ## API 키 보관과 주입
+
+팀원은 [dev Swagger UI](https://jobdam-api-dev.duckdns.org/docs)의 **Authorize → devApiKey**에 기존 dev 키를 입력해 API를 호출한다. Nginx가 키를 확인한 다음 BE로 전달하는 요청에서 이 헤더를 제거한다. API의 사용자 세션 쿠키와 Authorization 헤더는 BE로 전달한다.
+
+최초 적용 시 `SWAGGER_ENABLED`를 지원하는 BE 이미지를 dev에 먼저 배포하고 이 infra 변경을 적용한다. infra 검증은 키 없이 문서를 읽을 수 있는지, 실제 헬스체크가 키 유무에 따라 200 또는 401을 반환하는지 확인한다.
 
 키는 EC2에서 암호학적 난수 32바이트를 64자리 16진수로 생성해 `/jobdam/dev/nginx/api-key`에 Standard SecureString으로 저장한다. KMS 키는 `alias/aws/ssm`이며 root 비밀번호와는 별개다. 최초 생성에만 EC2 역할에 지정 Parameter의 쓰기 권한을 임시 부여하고 제거한다.
 
