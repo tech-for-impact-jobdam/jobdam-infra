@@ -37,6 +37,7 @@ source "$REAL_COMMON"
 sync_mysql_root_secret() { :; }
 sync_mysql_app_secrets() { :; }
 ecr_login() { :; }
+maintain_dev_images() { :; }
 backup_app_db() { echo "backups/jobdam-test-$1.sql"; }
 verify_internal() { :; }
 verify_frontend() { :; }
