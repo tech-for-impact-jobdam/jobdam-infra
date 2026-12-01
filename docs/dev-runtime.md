@@ -220,6 +220,6 @@ DB는 앱 계정·마이그레이션·`/api/health/db`까지 준비됐다. 업�
 - [Docker Compose 네트워크](https://docs.docker.com/compose/how-tos/networking/)
 - [Parameter Store SecureString](https://docs.aws.amazon.com/systems-manager/latest/userguide/secure-string-parameter-kms-encryption.html)
 
-## dev BE 문자 인증 설정
+## dev BE 문자 인증·AI 설정
 
-인프라 적용과 BE 배포 시 EC2 역할이 Parameter Store의 `/jobdam/dev/auth/{otp-key,replay-key}`와 `/jobdam/dev/solapi/{api-key,api-secret,sender}`를 읽는다. 네 키는 BE 전용 읽기 전용 디렉터리에 마운트하고, 등록 발신번호만 `SOLAPI_SENDER`로 주입한다. 값을 바꾼 뒤에는 Apply dev infrastructure 또는 BE 배포를 실행한다. 마이그레이션 서비스는 `JOBDAM_DEPLOY_ENV=dev`로 실행해 인증 기능이 있는 이미지에서 예약 테스트 계정도 준비한다.
+인프라 적용과 BE 배포 시 EC2 역할이 Parameter Store의 `/jobdam/dev/auth/{otp-key,replay-key}`, `/jobdam/dev/solapi/{api-key,api-secret,sender}`, `/jobdam/dev/openai/api-key`를 읽는다. 하나라도 없거나 형식이 맞지 않으면 파일을 바꾸지 않고 중단하므로, 새 Parameter는 이 변경을 적용하기 전에 먼저 등록한다. OpenAI 키는 SOLAPI `api-key`와 겹치지 않도록 `openai-api-key` 파일로 두고 `OPENAI_API_KEY_FILE`로 BE에 알린다. 다섯 키는 BE 전용 읽기 전용 디렉터리에 마운트하고, 등록 발신번호만 `SOLAPI_SENDER`로 주입한다. 값을 바꾼 뒤에는 Apply dev infrastructure 또는 BE 배포를 실행한다. 마이그레이션 서비스는 `JOBDAM_DEPLOY_ENV=dev`로 실행해 인증 기능이 있는 이미지에서 예약 테스트 계정도 준비한다.
