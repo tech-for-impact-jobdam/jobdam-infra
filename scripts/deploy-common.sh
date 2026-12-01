@@ -369,3 +369,8 @@ verify_backend_recommendation() {
         }).catch(() => process.exit(1));
     '
 }
+
+ensure_evidence_dir() {
+    # BE runs as node (uid 1000) and keeps evidence photos here across redeploys.
+    install -d -m 700 -o 1000 -g 1000 evidence
+}
