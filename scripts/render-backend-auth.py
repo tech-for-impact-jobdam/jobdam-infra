@@ -15,11 +15,15 @@ PARAMETERS = {
     "/jobdam/dev/solapi/api-secret": r"[^\s\x00]+",
     "/jobdam/dev/solapi/sender": r"[0-9]+",
     "/jobdam/dev/openai/api-key": r"[^\s\x00]+",
+    "/jobdam/dev/clova/ocr-secret": r"[^\s\x00]+",
+    "/jobdam/dev/clova/ocr-invoke-url": r"https://[^\s\x00]+",
 }
 # Files are named after the last path segment unless overridden here.
-# SOLAPI and OpenAI parameters both end in "api-key".
+# SOLAPI and OpenAI parameters both end in "api-key"; CLOVA files get a prefix too.
 FILE_NAMES = {
     "/jobdam/dev/openai/api-key": "openai-api-key",
+    "/jobdam/dev/clova/ocr-secret": "clova-ocr-secret",
+    "/jobdam/dev/clova/ocr-invoke-url": "clova-ocr-invoke-url",
 }
 
 

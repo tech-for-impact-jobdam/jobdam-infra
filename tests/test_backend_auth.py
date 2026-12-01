@@ -22,6 +22,8 @@ class BackendAuthTest(unittest.TestCase):
             "/jobdam/dev/solapi/api-secret": "test-secret",
             "/jobdam/dev/solapi/sender": " 01000000000\r\n",
             "/jobdam/dev/openai/api-key": "openai-test-key",
+            "/jobdam/dev/clova/ocr-secret": "clova-test-secret",
+            "/jobdam/dev/clova/ocr-invoke-url": "https://example.apigw.ntruss.com/custom/v1/1/abc/general",
         }
 
         def sync(directory):
@@ -41,6 +43,12 @@ class BackendAuthTest(unittest.TestCase):
             openai = directory / "backend-auth/openai-api-key"
             self.assertEqual(key.read_text(), "test-key\n")
             self.assertEqual(openai.read_text(), "openai-test-key\n")
+            auth_dir = directory / "backend-auth"
+            self.assertEqual((auth_dir / "clova-ocr-secret").read_text(), "clova-test-secret\n")
+            self.assertEqual(
+                (auth_dir / "clova-ocr-invoke-url").read_text(),
+                "https://example.apigw.ntruss.com/custom/v1/1/abc/general\n",
+            )
             values["/jobdam/dev/solapi/api-key"] = "updated"
             del values["/jobdam/dev/auth/otp-key"]
             with self.assertRaises(ValueError):
@@ -54,3 +62,16 @@ class BackendAuthTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sync(directory)
             self.assertEqual(openai.read_text(), "openai-test-key\n")
+
+    def test_rejects_a_non_https_clova_invoke_url(self):
+        values = {name: "a" * 64 for name in auth.PARAMETERS}
+        values["/jobdam/dev/solapi/sender"] = "01000000000"
+        values["/jobdam/dev/clova/ocr-invoke-url"] = "http://example.com/general"
+        result = subprocess.CompletedProcess([], 0, json.dumps({
+            "Parameters": [{"Name": k, "Value": v} for k, v in values.items()]
+        }))
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(auth.subprocess, "run", return_value=result):
+            with self.assertRaises(ValueError):
+                auth.sync(Path(tmp) / "secrets")
+            self.assertFalse((Path(tmp) / "secrets").exists())

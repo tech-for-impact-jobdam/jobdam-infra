@@ -19,6 +19,8 @@ services:
       SOLAPI_API_KEY_FILE: /run/jobdam-auth/api-key
       SOLAPI_API_SECRET_FILE: /run/jobdam-auth/api-secret
       OPENAI_API_KEY_FILE: /run/jobdam-auth/openai-api-key
+      CLOVA_OCR_SECRET_FILE: /run/jobdam-auth/clova-ocr-secret
+      CLOVA_OCR_INVOKE_URL_FILE: /run/jobdam-auth/clova-ocr-invoke-url
       PORT: "4000"
       DB_HOST: db
       DB_PORT: "3306"
