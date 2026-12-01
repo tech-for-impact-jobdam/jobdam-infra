@@ -18,6 +18,7 @@ services:
       AUTH_REPLAY_KEY_FILE: /run/jobdam-auth/replay-key
       SOLAPI_API_KEY_FILE: /run/jobdam-auth/api-key
       SOLAPI_API_SECRET_FILE: /run/jobdam-auth/api-secret
+      OPENAI_API_KEY_FILE: /run/jobdam-auth/openai-api-key
       PORT: "4000"
       DB_HOST: db
       DB_PORT: "3306"

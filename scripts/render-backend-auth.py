@@ -14,6 +14,12 @@ PARAMETERS = {
     "/jobdam/dev/solapi/api-key": r"[^\s\x00]+",
     "/jobdam/dev/solapi/api-secret": r"[^\s\x00]+",
     "/jobdam/dev/solapi/sender": r"[0-9]+",
+    "/jobdam/dev/openai/api-key": r"[^\s\x00]+",
+}
+# Files are named after the last path segment unless overridden here.
+# SOLAPI and OpenAI parameters both end in "api-key".
+FILE_NAMES = {
+    "/jobdam/dev/openai/api-key": "openai-api-key",
 }
 
 
@@ -56,7 +62,8 @@ def sync(directory=Path("secrets")):
         if name.endswith("/sender"):
             write_file(directory / "solapi-sender.env", f"SOLAPI_SENDER={values[name]}\n", 0o600)
         else:
-            write_file(auth / name.rsplit("/", 1)[1], values[name] + "\n", 0o444)
+            file_name = FILE_NAMES.get(name, name.rsplit("/", 1)[1])
+            write_file(auth / file_name, values[name] + "\n", 0o444)
 
 
 if __name__ == "__main__":

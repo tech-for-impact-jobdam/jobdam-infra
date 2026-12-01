@@ -21,6 +21,7 @@ class BackendAuthTest(unittest.TestCase):
             "/jobdam/dev/solapi/api-key": "test-key",
             "/jobdam/dev/solapi/api-secret": "test-secret",
             "/jobdam/dev/solapi/sender": " 01000000000\r\n",
+            "/jobdam/dev/openai/api-key": "openai-test-key",
         }
 
         def sync(directory):
@@ -36,6 +37,10 @@ class BackendAuthTest(unittest.TestCase):
             sender = directory / "solapi-sender.env"
             self.assertEqual(sender.read_text(), "SOLAPI_SENDER=01000000000\n")
             key = directory / "backend-auth/api-key"
+            # The OpenAI key gets its own file instead of overwriting SOLAPI's api-key.
+            openai = directory / "backend-auth/openai-api-key"
+            self.assertEqual(key.read_text(), "test-key\n")
+            self.assertEqual(openai.read_text(), "openai-test-key\n")
             values["/jobdam/dev/solapi/api-key"] = "updated"
             del values["/jobdam/dev/auth/otp-key"]
             with self.assertRaises(ValueError):
@@ -44,3 +49,8 @@ class BackendAuthTest(unittest.TestCase):
             values["/jobdam/dev/auth/otp-key"] = "a" * 64
             sync(directory)
             self.assertEqual(key.read_text(), "updated\n")
+            # A missing OpenAI key stops publishing and keeps the previous file.
+            del values["/jobdam/dev/openai/api-key"]
+            with self.assertRaises(ValueError):
+                sync(directory)
+            self.assertEqual(openai.read_text(), "openai-test-key\n")
