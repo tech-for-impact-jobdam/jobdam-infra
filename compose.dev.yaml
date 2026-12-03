@@ -12,6 +12,7 @@ services:
     environment:
       NODE_ENV: production
       SWAGGER_ENABLED: "true"
+      MATCHING_API_MODE: db
       JOBDAM_DEPLOY_ENV: dev
       DEV_API_KEY_SHA256_FILE: /run/secrets/dev_api_key_sha256
       AUTH_OTP_KEY_FILE: /run/jobdam-auth/otp-key
