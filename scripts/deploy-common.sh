@@ -194,6 +194,11 @@ sync_mysql_app_secrets() (
     echo "MySQL app and migrator credentials loaded from Parameter Store and verified."
 )
 
+sync_provider_secrets() {
+    set +x
+    python3 scripts/render-provider-secrets.py --service "${1:-all}"
+}
+
 # backup_app_db <label>: root mysqldump of the jobdam DB before a migration.
 # Prints the backup path on stdout; keeps the newest 10 backups.
 backup_app_db() (

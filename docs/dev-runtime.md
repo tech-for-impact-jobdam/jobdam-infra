@@ -227,3 +227,24 @@ BE는 시니어가 올린 증빙 사진을 `EVIDENCE_STORAGE_DIR=/app/storage/ev
 ## dev BE 문자 인증·AI 설정
 
 인프라 적용과 BE 배포 시 EC2 역할이 Parameter Store의 `/jobdam/dev/auth/{otp-key,replay-key}`, `/jobdam/dev/solapi/{api-key,api-secret,sender}`, `/jobdam/dev/openai/api-key`, `/jobdam/dev/clova/{ocr-secret,ocr-invoke-url}`을 읽는다. 하나라도 없거나 형식이 맞지 않으면 파일을 바꾸지 않고 중단하므로, 새 Parameter는 이 변경을 적용하기 전에 먼저 등록한다. OpenAI 키는 SOLAPI `api-key`와 겹치지 않도록 `openai-api-key` 파일로 두고 `OPENAI_API_KEY_FILE`로 BE에 알린다. CLOVA OCR 값은 `clova-ocr-secret`, `clova-ocr-invoke-url` 파일로 두고 `CLOVA_OCR_SECRET_FILE`, `CLOVA_OCR_INVOKE_URL_FILE`로 알린다. Invoke URL은 https로 시작해야 한다. 발신번호를 뺀 키는 BE 전용 읽기 전용 디렉터리에 마운트하고, 등록 발신번호만 `SOLAPI_SENDER`로 주입한다. 값을 바꾼 뒤에는 Apply dev infrastructure 또는 BE 배포를 실행한다. 마이그레이션 서비스는 `JOBDAM_DEPLOY_ENV=dev`로 실행해 인증 기능이 있는 이미지에서 예약 테스트 계정도 준비한다.
+
+### 외부 provider 키
+
+외부 서비스 키는 Git, 이미지, GitHub Actions의 명령 본문에 넣지 않는다. EC2 역할이 시드니 리전 Parameter Store의 `SecureString`을 읽고, 배포 스크립트가 서비스별 파일로 렌더링한다.
+
+| Parameter Store 경로 | 컨테이너 환경변수 | 주입 대상 |
+| --- | --- | --- |
+| `/jobdam/dev/provider/kakao-rest-api-key` | `KAKAO_REST_API_KEY` | backend |
+| `/jobdam/dev/provider/kakao-mobility-rest-api-key` | `KAKAO_MOBILITY_REST_API_KEY` | backend |
+| `/jobdam/dev/provider/openrouteservice-api-key` | `OPENROUTESERVICE_API_KEY` | backend |
+| `/jobdam/dev/provider/commute-cache-hash-salt` | `COMMUTE_CACHE_HASH_SALT` | backend |
+| `/jobdam/dev/provider/openai-recommendation-api-key` | `OPENAI_API_KEY` | recommendation |
+
+BE용 OpenAI와 CLOVA 키는 위의 기존 `render-backend-auth.py` 흐름으로 관리한다. recommendation용 OpenAI 키만 별도 Parameter로 분리한다. 같은 실제 OpenAI 키를 사용하려면 두 Parameter에 같은 값을 저장할 수 있지만, 컨테이너에는 필요한 서비스에만 주입한다. recommendation에는 `OPENAI_EMBEDDING_MODEL=text-embedding-3-small`도 함께 주입한다.
+
+배포 시 `scripts/render-provider-secrets.py`가 다음 파일을 생성한다.
+
+- `/opt/jobdam/secrets/backend-provider.env` — backend 전용, 권한 0600
+- `/opt/jobdam/secrets/recommendation-openai.env` — recommendation 전용, 권한 0600
+
+Compose는 각 파일을 해당 서비스의 `env_file`로만 연결한다. Parameter가 누락되거나 `SecureString`이 아니거나 값 형식이 잘못되면 배포를 중단한다. 키를 교체하려면 Parameter Store 값을 먼저 준비하고 Apply dev infrastructure 또는 해당 서비스 배포를 실행한다.
