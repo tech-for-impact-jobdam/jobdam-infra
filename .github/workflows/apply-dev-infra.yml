@@ -22,6 +22,8 @@ on:
       - tests/test_api_secret.py
       - scripts/render-api-secret.py
       - scripts/render-backend-auth.py
+      - scripts/render-provider-secrets.py
+      - tests/test_provider_secrets.py
       - tests/test_backend_auth.py
       - scripts/verify-edge.py
       - scripts/tls-common.sh
@@ -70,6 +72,8 @@ jobs:
         run: |
           sudo install -d /opt/jobdam/secrets
           sudo touch /opt/jobdam/secrets/solapi-sender.env
+          sudo touch /opt/jobdam/secrets/backend-provider.env
+          sudo touch /opt/jobdam/secrets/recommendation-openai.env
           docker compose -p jobdam-dev -f compose.dev.yaml config --quiet
           docker compose -p jobdam-dev -f compose.dev.yaml -f compose.dev-db.yaml --profile migrate config --quiet
       - uses: aws-actions/configure-aws-credentials@v4
@@ -100,6 +104,7 @@ jobs:
               "scripts/apply-dev-infra.sh",
               "scripts/render-api-secret.py",
               "scripts/render-backend-auth.py",
+              "scripts/render-provider-secrets.py",
               "scripts/verify-edge.py",
               "scripts/tls-common.sh",
               "scripts/renew-dev-tls.sh",

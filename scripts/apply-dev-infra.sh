@@ -12,11 +12,12 @@ sync_mysql_app_secrets
 select_compose compose
 python3 "$staged/scripts/render-api-secret.py"
 python3 "$staged/scripts/render-backend-auth.py"
+python3 "$staged/scripts/render-provider-secrets.py"
 test -s letsencrypt/live/jobdam-dev/fullchain.pem
 test -s letsencrypt/live/jobdam-dev/privkey.pem
 
 files=(compose.dev.yaml compose.dev-db.yaml nginx/default.conf scripts/deploy-fe.sh scripts/deploy-be.sh scripts/deploy-recommendation.sh scripts/deploy-common.sh scripts/cleanup_dev_images.py
-    scripts/render-api-secret.py scripts/render-backend-auth.py scripts/verify-edge.py scripts/tls-common.sh scripts/renew-dev-tls.sh
+    scripts/render-api-secret.py scripts/render-backend-auth.py scripts/render-provider-secrets.py scripts/verify-edge.py scripts/tls-common.sh scripts/renew-dev-tls.sh
     systemd/jobdam-tls-renew.service systemd/jobdam-tls-renew.timer)
 mkdir -p systemd
 backup=$(mktemp -d)

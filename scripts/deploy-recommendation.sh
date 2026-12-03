@@ -5,6 +5,7 @@ exec 9>.deploy-fe.lock
 flock -w 60 9
 source scripts/deploy-common.sh
 load_images
+sync_provider_secrets recommendation
 previous=$RECOMMENDATION_IMAGE
 [[ -n "$previous" ]] || { echo "Apply recommendation infrastructure first" >&2; exit 1; }
 export RECOMMENDATION_IMAGE="${1:?Pass the ECR recommendation image address}"
