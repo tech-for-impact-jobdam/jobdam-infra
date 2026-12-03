@@ -13,6 +13,7 @@ select_compose compose
 python3 "$staged/scripts/render-api-secret.py"
 python3 "$staged/scripts/render-backend-auth.py"
 python3 "$staged/scripts/render-provider-secrets.py"
+ensure_evidence_dir
 test -s letsencrypt/live/jobdam-dev/fullchain.pem
 test -s letsencrypt/live/jobdam-dev/privkey.pem
 

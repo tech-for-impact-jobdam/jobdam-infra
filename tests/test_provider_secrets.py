@@ -48,7 +48,7 @@ class ProviderSecretsTest(unittest.TestCase):
             self.assertIn("KAKAO_REST_API_KEY=value-1-secret", backend)
             self.assertIn("COMMUTE_CACHE_HASH_SALT=" + "s" * 32, backend)
             self.assertNotIn("OPENAI_EMBEDDING_MODEL", backend)
-            self.assertIn("OPENAI_API_KEY=value-6-secret", recommendation)
+            self.assertIn("OPENAI_API_KEY=value-5-secret", recommendation)
             self.assertIn("OPENAI_EMBEDDING_MODEL=text-embedding-3-small", recommendation)
 
     def test_does_not_publish_when_a_parameter_is_missing(self):

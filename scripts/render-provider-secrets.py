@@ -27,7 +27,6 @@ BACKEND_PARAMETERS = {
         "COMMUTE_CACHE_HASH_SALT",
         r"[^\s\x00]{16,}",
     ),
-    "/jobdam/dev/provider/openai-be-api-key": ("OPENAI_API_KEY", r"[^\s\x00]+"),
 }
 
 RECOMMENDATION_PARAMETERS = {

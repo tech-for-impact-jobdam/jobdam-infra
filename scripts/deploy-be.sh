@@ -7,6 +7,8 @@ source scripts/deploy-common.sh
 load_images
 python3 scripts/render-backend-auth.py
 sync_provider_secrets backend
+ensure_evidence_dir
+ensure_evidence_dir
 sync_mysql_root_secret
 sync_mysql_app_secrets
 select_compose compose

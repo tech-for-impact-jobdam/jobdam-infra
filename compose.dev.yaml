@@ -19,10 +19,14 @@ services:
       AUTH_REPLAY_KEY_FILE: /run/jobdam-auth/replay-key
       SOLAPI_API_KEY_FILE: /run/jobdam-auth/api-key
       SOLAPI_API_SECRET_FILE: /run/jobdam-auth/api-secret
+      OPENAI_API_KEY_FILE: /run/jobdam-auth/openai-api-key
+      CLOVA_OCR_SECRET_FILE: /run/jobdam-auth/clova-ocr-secret
+      CLOVA_OCR_INVOKE_URL_FILE: /run/jobdam-auth/clova-ocr-invoke-url
       PORT: "4000"
       DB_HOST: db
       DB_PORT: "3306"
       RECOMMENDATION_BASE_URL: http://recommendation:8000
+      EVIDENCE_STORAGE_DIR: /app/storage/evidence
     networks: [app, database, recommendation]
     secrets: [dev_api_key_sha256]
     env_file:
@@ -30,6 +34,8 @@ services:
       - /opt/jobdam/secrets/backend-provider.env
     volumes:
       - /opt/jobdam/secrets/backend-auth:/run/jobdam-auth:ro
+      # Evidence photos must survive container replacement.
+      - /opt/jobdam/evidence:/app/storage/evidence
     healthcheck:
       test: ["CMD", "node", "-e", 'fetch("http://127.0.0.1:4000/api/health", {signal: AbortSignal.timeout(3000)}).then(async r => {const b = await r.json(); if (r.status !== 200 || b.status !== "ok" || b.service !== "jobdam-be") process.exit(1)}).catch(() => process.exit(1))']
       interval: 10s
