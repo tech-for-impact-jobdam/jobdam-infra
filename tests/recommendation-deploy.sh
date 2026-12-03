@@ -32,6 +32,7 @@ load_images
 cp "$repo/scripts/deploy-recommendation.sh" scripts/deploy-recommendation.sh
 cat > scripts/deploy-common.sh <<'MOCK'
 source "$REAL_COMMON"
+sync_provider_secrets() { :; }
 ecr_login() { :; }
 maintain_dev_images() {
     if [[ "$1" == clean ]]; then

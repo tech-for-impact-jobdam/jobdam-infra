@@ -37,6 +37,7 @@ cat > scripts/deploy-common.sh <<'MOCK'
 source "$REAL_COMMON"
 sync_mysql_root_secret() { :; }
 sync_mysql_app_secrets() { :; }
+sync_provider_secrets() { :; }
 ecr_login() { :; }
 ensure_evidence_dir() { :; }
 maintain_dev_images() { :; }
@@ -47,7 +48,13 @@ verify_backend_recommendation() { :; }
 verify_backend_db() { [[ "$BE_IMAGE" != *:cccccccccccccccccccccccccccccccccccccccc ]]; }
 MOCK
 export MOCK_MIGRATE=success
-deploy() { : > "$MOCK_LOG"; bash scripts/deploy-be.sh "$1" > "$workspace/output" 2>&1; }
+deploy() {
+    : > "$MOCK_LOG"
+    if ! bash scripts/deploy-be.sh "$1" > "$workspace/output" 2>&1; then
+        cat "$workspace/output" >&2
+        return 1
+    fi
+}
 
 deploy "$new"
 [[ "$(cat "$MOCK_LOG")" == "up $new " ]]
